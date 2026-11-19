@@ -1,6 +1,10 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Http\Controllers\Admin\HolidayController;
+use App\Http\Controllers\Admin\ShiftCodeController;
+use App\Http\Controllers\Admin\StaffingRuleController;
+use App\Http\Controllers\Admin\StaffMemberController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -31,8 +35,19 @@ Route::middleware(['auth'])->group(function () {
 
     // Admin only: master data + audit log
     Route::middleware('role:admin')->group(function () {
-        Route::get('employees', fn () => Inertia::render('employees/index'))->name('employees.index');
-        Route::get('shift-codes', fn () => Inertia::render('shift-codes/index'))->name('shift-codes.index');
+        Route::get('employees', [StaffMemberController::class, 'index'])->name('employees.index');
+        Route::post('employees', [StaffMemberController::class, 'store'])->name('employees.store');
+        Route::put('employees/{user}', [StaffMemberController::class, 'update'])->name('employees.update');
+
+        Route::get('shift-codes', [ShiftCodeController::class, 'index'])->name('shift-codes.index');
+        Route::post('shift-codes', [ShiftCodeController::class, 'store'])->name('shift-codes.store');
+        Route::put('shift-codes/{shiftCode}', [ShiftCodeController::class, 'update'])->name('shift-codes.update');
+        Route::delete('shift-codes/{shiftCode}', [ShiftCodeController::class, 'destroy'])->name('shift-codes.destroy');
+
+        Route::put('staffing-rules/{location}', [StaffingRuleController::class, 'update'])->name('staffing-rules.update');
+
+        Route::post('holidays', [HolidayController::class, 'store'])->name('holidays.store');
+        Route::delete('holidays/{holiday}', [HolidayController::class, 'destroy'])->name('holidays.destroy');
         Route::get('audit-log', fn () => Inertia::render('audit-log/index'))->name('audit-log.index');
     });
 });
