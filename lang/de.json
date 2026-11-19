@@ -291,5 +291,19 @@
     "roster.paid.edit": "Ausgezahlte Überstunden eintragen",
     "roster.paid.hours": "In diesem Monat ausgezahlte Überstunden (h)",
     "roster.paid.note": "Notiz (optional)",
-    "roster.paid.hint": "Diese Stunden werden vom neuen Saldo abgezogen. Saldo alt: :balance h."
+    "roster.paid.hint": "Diese Stunden werden vom neuen Saldo abgezogen. Saldo alt: :balance h.",
+    "replace.find": "Krankmeldung – Ersatz finden",
+    "replace.title": "Wer kann übernehmen?",
+    "replace.absence_code": "Code für die abwesende Person",
+    "replace.needs_core": "Diese Schicht hätte keine Stammkraft – Stammkräfte stehen oben.",
+    "replace.balance": "Saldo :hours h",
+    "replace.week": ":week/:cap Dienste diese Woche",
+    "replace.warn.week_full": "Woche schon voll – wären Überstunden",
+    "replace.warn.fa_day": "Hat an diesem Tag Freizeitausgleich (FA)",
+    "replace.assign": "Einsetzen",
+    "replace.none": "Niemand ist frei, ohne Regeln zu verletzen (Ruhezeit, EGE).",
+    "replace.load_error": "Vorschläge konnten nicht geladen werden.",
+    "roster.replaced_note": "Ersatz für :name",
+    "flash.replaced": "Ersatz eingetragen.",
+    "errors.replace_needs_shift": "Nur ein Früh- oder Spätdienst kann ersetzt werden."
 }

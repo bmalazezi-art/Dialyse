@@ -259,7 +259,12 @@ function Cell(props: CellProps) {
                 </button>
             </PopoverTrigger>
             {isOpen && (
-                <PopoverContent className="w-80" side="bottom" align="center" collisionPadding={12}>
+                <PopoverContent
+                    className="max-h-(--radix-popover-content-available-height) w-80 overflow-y-auto"
+                    side="bottom"
+                    align="center"
+                    collisionPadding={12}
+                >
                     <CellEditor
                         rosterId={edit.rosterId}
                         employee={employee}

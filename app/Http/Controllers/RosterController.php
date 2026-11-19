@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\RosterStatus;
+use App\Enums\ShiftGroup;
 use App\Http\Requests\UpdateRosterCellRequest;
 use App\Models\AuditLog;
 use App\Models\Employee;
@@ -10,12 +11,14 @@ use App\Models\Location;
 use App\Models\MonthlyBalance;
 use App\Models\OvertimePayout;
 use App\Models\Roster;
+use App\Services\Planner\ReplacementFinder;
 use App\Services\Planner\RosterChecker;
 use App\Services\Planner\RosterPlanner;
 use App\Services\Roster\BalanceCalculator;
 use App\Services\Roster\RosterEditor;
 use App\Services\Roster\RosterMonthView;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -123,6 +126,36 @@ class RosterController extends Controller
         return back()->with('success', count($result['problems']) === 0
             ? __('flash.generated_ok')
             : __('flash.generated_with_problems', ['count' => count($result['problems'])]));
+    }
+
+    /** "Ersatz finden": ranked candidates for one shift (JSON for the cell editor). */
+    public function replacements(Request $request, Roster $roster, ReplacementFinder $finder): JsonResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', Rule::exists('employees', 'id')],
+            'date' => ['required', 'date_format:Y-m-d'],
+        ]);
+        $date = CarbonImmutable::parse($validated['date']);
+        abort_unless($date->year === $roster->year && $date->month === $roster->month, 422);
+
+        return response()->json($finder->candidates($roster, Employee::findOrFail($validated['employee_id']), $date));
+    }
+
+    public function replace(Request $request, Roster $roster, RosterEditor $editor): RedirectResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', Rule::exists('employees', 'id')],
+            'replacement_id' => ['required', 'integer', 'different:employee_id', Rule::exists('employees', 'id')],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'absence_code_id' => ['required', 'integer', Rule::exists('shift_codes', 'id')->whereIn('group', [ShiftGroup::Absence->value, ShiftGroup::Off->value, ShiftGroup::Training->value])],
+        ]);
+        $date = CarbonImmutable::parse($validated['date']);
+        abort_unless($date->year === $roster->year && $date->month === $roster->month, 422);
+
+        $editor->replace($roster, Employee::findOrFail($validated['employee_id']), Employee::findOrFail($validated['replacement_id']),
+            $date, (int) $validated['absence_code_id'], $request->user());
+
+        return back()->with('success', __('flash.replaced'));
     }
 
     /** "davon bezahlt": overtime hours paid out this month (0 removes the entry). */

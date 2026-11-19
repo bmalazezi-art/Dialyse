@@ -3,6 +3,7 @@
 namespace App\Services\Roster;
 
 use App\Enums\RosterStatus;
+use App\Enums\ShiftGroup;
 use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Models\Location;
@@ -91,6 +92,39 @@ class RosterEditor
             $this->log($user, $roster, $before ? 'RosterEntry.updated' : 'RosterEntry.created', $employee, $date, $before, $this->snapshot($entry));
 
             return $entry;
+        });
+    }
+
+    /**
+     * Someone calls in sick (or is otherwise absent): they get the absence code, the replacement takes over
+     * exactly their shift (code + location). Both cells are logged and – in a published roster – marked red.
+     */
+    public function replace(Roster $roster, Employee $absent, Employee $replacement, CarbonImmutable $date, int $absenceCodeId, User $user): void
+    {
+        DB::transaction(function () use ($roster, $absent, $replacement, $date, $absenceCodeId, $user) {
+            $shift = $this->entryFor($absent, $date);
+            if (! $shift || ! in_array($shift->shiftCode->group, [ShiftGroup::Early, ShiftGroup::Late], true)) {
+                throw ValidationException::withMessages(['replacement' => __('errors.replace_needs_shift')]);
+            }
+            [$codeId, $locationId, $code] = [$shift->shift_code_id, $shift->location_id, $shift->shiftCode->code];
+
+            $this->updateCell($roster, $absent, $date, ['shift_code_id' => $absenceCodeId, 'location_id' => null, 'extra_hours' => 0, 'locked' => false], $user);
+            $this->updateCell($roster, $replacement, $date, [
+                'shift_code_id' => $codeId,
+                'location_id' => $locationId,
+                'extra_hours' => 0,
+                'note' => __('roster.replaced_note', ['name' => $absent->first_name.' '.$absent->last_name]),
+            ], $user);
+
+            AuditLog::create([
+                'user_id' => $user->id,
+                'action' => 'RosterEntry.replaced',
+                'auditable_type' => $roster->getMorphClass(),
+                'auditable_id' => $roster->id,
+                'new_values' => ['absent' => $absent->id, 'replacement' => $replacement->id, 'code' => $code],
+                'description' => sprintf('%s · %s: %s %s → replaced by %s', $this->name($absent), $date->toDateString(),
+                    $code, '('.ShiftCode::whereKey($absenceCodeId)->value('code').')', $this->name($replacement)),
+            ]);
         });
     }
 

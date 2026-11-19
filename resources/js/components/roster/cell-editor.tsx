@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { router, useForm } from '@inertiajs/react';
-import { ArrowLeftRight, Lock } from 'lucide-react';
+import { ArrowLeftRight, LoaderCircle, Lock, Star, UserRoundSearch } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { type RosterCell, type RosterCode, type RosterDay, type RosterEmployee, type RosterLocation } from './types';
 
@@ -220,6 +220,124 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
                     )}
                 </div>
             )}
+
+            {/* Sick call / replacement */}
+            {cell && ['early', 'late'].includes(codes.find((c) => c.id === cell.code_id)?.group ?? '') && (
+                <ReplacementPanel rosterId={rosterId} employee={employee} day={day} codes={codes} onDone={onDone} />
+            )}
         </form>
+    );
+}
+
+interface Candidate {
+    employee_id: number;
+    name: string;
+    role: 'nurse' | 'trainee';
+    is_core: boolean;
+    balance: number;
+    week: number;
+    week_cap: number;
+    today: string | null;
+    warnings: ('week_full' | 'fa_day')[];
+}
+
+/** "Ersatz finden": the person calls in sick → pick who takes over this exact shift. */
+function ReplacementPanel({
+    rosterId,
+    employee,
+    day,
+    codes,
+    onDone,
+}: {
+    rosterId: number;
+    employee: RosterEmployee;
+    day: RosterDay;
+    codes: RosterCode[];
+    onDone: () => void;
+}) {
+    const { t, formatNumber } = useTranslation();
+    const absenceCodes = codes.filter((c) => c.group === 'absence' || c.group === 'training');
+    const [absenceCode, setAbsenceCode] = useState<number>(absenceCodes.find((c) => c.code === 'K')?.id ?? absenceCodes[0]?.id ?? 0);
+    const [result, setResult] = useState<{ shift: { needs_core: boolean }; candidates: Candidate[] } | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const load = async () => {
+        setLoading(true);
+        setError(null);
+        try {
+            const response = await fetch(route('roster.replacements', { roster: rosterId, employee_id: employee.id, date: day.date }), {
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            if (!response.ok) throw new Error(String(response.status));
+            setResult(await response.json());
+        } catch {
+            setError(t('replace.load_error'));
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const assign = (candidate: Candidate) =>
+        router.post(
+            route('roster.replace', rosterId),
+            { employee_id: employee.id, replacement_id: candidate.employee_id, date: day.date, absence_code_id: absenceCode },
+            { preserveScroll: true, preserveState: true, onSuccess: onDone },
+        );
+
+    return (
+        <div className="grid gap-2 border-t pt-3">
+            {!result ? (
+                <Button type="button" variant="outline" size="sm" onClick={load} disabled={loading}>
+                    {loading ? <LoaderCircle className="animate-spin" /> : <UserRoundSearch />} {t('replace.find')}
+                </Button>
+            ) : (
+                <>
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium">{t('replace.title')}</span>
+                        <select
+                            aria-label={t('replace.absence_code')}
+                            value={absenceCode}
+                            onChange={(e) => setAbsenceCode(Number(e.target.value))}
+                            className="border-input bg-background h-7 rounded-md border px-1.5 text-xs"
+                        >
+                            {absenceCodes.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                    {c.code} – {c.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    {result.shift.needs_core && <p className="text-xs text-amber-700 dark:text-amber-400">{t('replace.needs_core')}</p>}
+                    <ul className="grid max-h-52 gap-1 overflow-y-auto">
+                        {result.candidates.map((c) => (
+                            <li key={c.employee_id} className="hover:bg-muted flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs">
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1 truncate font-medium">
+                                        {c.name}
+                                        {c.is_core && <Star className="size-3 shrink-0 fill-amber-400 text-amber-400" />}
+                                    </div>
+                                    <div className="text-muted-foreground">
+                                        {t('replace.balance', { hours: `${c.balance > 0 ? '+' : ''}${formatNumber(c.balance, 2)}` })} ·{' '}
+                                        {t('replace.week', { week: c.week, cap: c.week_cap })}
+                                        {c.today && ` · ${c.today}`}
+                                    </div>
+                                    {c.warnings.map((w) => (
+                                        <div key={w} className="text-amber-700 dark:text-amber-400">
+                                            {t(`replace.warn.${w}`)}
+                                        </div>
+                                    ))}
+                                </div>
+                                <Button type="button" size="sm" className="h-7" onClick={() => assign(c)}>
+                                    {t('replace.assign')}
+                                </Button>
+                            </li>
+                        ))}
+                        {result.candidates.length === 0 && <li className="text-muted-foreground text-xs">{t('replace.none')}</li>}
+                    </ul>
+                </>
+            )}
+            {error && <p className="text-xs text-red-600">{error}</p>}
+        </div>
     );
 }

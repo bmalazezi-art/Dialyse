@@ -291,5 +291,19 @@
     "roster.paid.edit": "Enter paid-out overtime",
     "roster.paid.hours": "Overtime paid out this month (h)",
     "roster.paid.note": "Note (optional)",
-    "roster.paid.hint": "These hours are deducted from the new balance. Balance carried over: :balance h."
+    "roster.paid.hint": "These hours are deducted from the new balance. Balance carried over: :balance h.",
+    "replace.find": "Sick call – find replacement",
+    "replace.title": "Who can take over?",
+    "replace.absence_code": "Code for the absent person",
+    "replace.needs_core": "This shift would have no core staff – core people are ranked first.",
+    "replace.balance": "Balance :hours h",
+    "replace.week": ":week/:cap shifts this week",
+    "replace.warn.week_full": "Week already full – would mean overtime",
+    "replace.warn.fa_day": "Has time off in lieu (FA) that day",
+    "replace.assign": "Assign",
+    "replace.none": "Nobody is free without breaking the rules (rest time, EGE).",
+    "replace.load_error": "Could not load suggestions.",
+    "roster.replaced_note": "Replacement for :name",
+    "flash.replaced": "Replacement entered.",
+    "errors.replace_needs_shift": "Only an early or late shift can be replaced."
 }

@@ -67,6 +67,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('requests/{staffRequest}/approve', [StaffRequestController::class, 'approve'])->name('requests.approve');
         Route::post('requests/{staffRequest}/reject', [StaffRequestController::class, 'reject'])->name('requests.reject');
 
+        Route::get('roster/{roster}/replacements', [RosterController::class, 'replacements'])->name('roster.replacements');
+        Route::post('roster/{roster}/replace', [RosterController::class, 'replace'])->name('roster.replace');
         Route::post('roster/{roster}/payouts', [RosterController::class, 'payout'])->name('roster.payout');
         Route::post('roster/{roster}/generate', [RosterController::class, 'generate'])->name('roster.generate');
         Route::post('roster/{roster}/publish', [RosterController::class, 'publish'])->name('roster.publish');
