@@ -1,16 +1,40 @@
 <?php
 
+use App\Enums\UserRole;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::get('/', function () {
-    return Inertia::render('welcome');
-})->name('home');
+Route::get('/', fn () => redirect()->route('dashboard'))->name('home');
 
 Route::middleware(['auth'])->group(function () {
-    Route::get('dashboard', function () {
-        return Inertia::render('dashboard');
+    // Landing route after login: sends each role to its start page.
+    Route::get('dashboard', fn (Request $request) => match ($request->user()->role) {
+        UserRole::Staff => redirect()->route('schedule.mine'),
+        default => redirect()->route('roster.index'),
     })->name('dashboard');
+
+    // Admin + doctor: full roster (doctors read-only, enforced per action from M4 on)
+    Route::middleware('role:admin,doctor')->group(function () {
+        Route::get('roster', fn () => Inertia::render('roster/index'))->name('roster.index');
+    });
+
+    // Staff: own schedule
+    Route::middleware('role:staff')->group(function () {
+        Route::get('my-schedule', fn () => Inertia::render('schedule/mine'))->name('schedule.mine');
+    });
+
+    // Requests: admin sees the inbox, staff sees their own
+    Route::middleware('role:admin,staff')->group(function () {
+        Route::get('requests', fn () => Inertia::render('requests/index'))->name('requests.index');
+    });
+
+    // Admin only: master data + audit log
+    Route::middleware('role:admin')->group(function () {
+        Route::get('employees', fn () => Inertia::render('employees/index'))->name('employees.index');
+        Route::get('shift-codes', fn () => Inertia::render('shift-codes/index'))->name('shift-codes.index');
+        Route::get('audit-log', fn () => Inertia::render('audit-log/index'))->name('audit-log.index');
+    });
 });
 
 require __DIR__.'/settings.php';

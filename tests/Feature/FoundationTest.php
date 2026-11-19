@@ -56,13 +56,13 @@ class FoundationTest extends TestCase
     {
         $user = User::factory()->create(['locale' => 'de']);
 
-        $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+        $this->actingAs($user)->get('/settings/profile')->assertInertia(fn (Assert $page) => $page
             ->where('locale', 'de')
             ->where('translations', fn ($t) => $t['nav.roster'] === 'Dienstplan'));
 
         $user->update(['locale' => 'en']);
 
-        $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+        $this->actingAs($user)->get('/settings/profile')->assertInertia(fn (Assert $page) => $page
             ->where('locale', 'en')
             ->where('translations', fn ($t) => $t['nav.roster'] === 'Roster'));
     }

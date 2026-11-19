@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -44,7 +45,11 @@ class HandleInertiaRequests extends Middleware
             'quote' => ['message' => trim($message), 'author' => trim($author)],
             'auth' => [
                 'user' => $request->user(),
+                'can' => fn () => $request->user() ? collect([
+                    'view-roster', 'manage-roster', 'manage-master-data', 'decide-requests', 'submit-requests',
+                ])->mapWithKeys(fn ($ability) => [$ability => Gate::allows($ability)])->all() : [],
             ],
+            'flash' => fn () => ['success' => $request->session()->get('success')],
             'locale' => app()->getLocale(),
             'translations' => fn () => $this->translations(app()->getLocale()),
         ]);

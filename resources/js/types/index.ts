@@ -1,7 +1,10 @@
 import { LucideIcon } from 'lucide-react';
 
+export type Ability = 'view-roster' | 'manage-roster' | 'manage-master-data' | 'decide-requests' | 'submit-requests';
+
 export interface Auth {
     user: User;
+    can: Record<Ability, boolean>;
 }
 
 export interface BreadcrumbItem {
@@ -27,6 +30,7 @@ export interface SharedData {
     auth: Auth;
     locale: 'en' | 'de';
     translations: Record<string, string>;
+    flash: { success: string | null };
     [key: string]: unknown;
 }
 

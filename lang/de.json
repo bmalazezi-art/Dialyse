@@ -21,5 +21,12 @@
     "roster.coverage": "Früh :early · Spät :late",
     "request.status.open": "Offen",
     "request.status.approved": "Genehmigt",
-    "request.status.rejected": "Abgelehnt"
+    "request.status.rejected": "Abgelehnt",
+    "app.subtitle": "Dienstplan",
+    "nav.my_schedule": "Mein Dienstplan",
+    "nav.my_requests": "Meine Anfragen",
+    "common.language": "Sprache",
+    "user.settings": "Einstellungen",
+    "user.logout": "Abmelden",
+    "placeholder.coming": "Diese Ansicht wird in Meilenstein :milestone gebaut."
 }

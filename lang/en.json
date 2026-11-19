@@ -21,5 +21,12 @@
     "roster.coverage": "Early :early · Late :late",
     "request.status.open": "Open",
     "request.status.approved": "Approved",
-    "request.status.rejected": "Rejected"
+    "request.status.rejected": "Rejected",
+    "app.subtitle": "Duty roster",
+    "nav.my_schedule": "My schedule",
+    "nav.my_requests": "My requests",
+    "common.language": "Language",
+    "user.settings": "Settings",
+    "user.logout": "Log out",
+    "placeholder.coming": "This screen is built in milestone :milestone."
 }
