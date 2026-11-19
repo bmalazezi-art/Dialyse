@@ -29,7 +29,7 @@ class RosterSpreadsheet
         $days = $view['days'];
         $firstDayCol = 4;
         $lastDayCol = $firstDayCol + count($days) - 1;
-        $metrics = ($view['showBalances'] ?? true) ? ['actual', 'target', 'balance_prev', 'balance_new', 'vacation_left'] : [];
+        $metrics = ($view['showBalances'] ?? true) ? ['actual', 'target', 'balance_prev', 'paid', 'balance_new', 'vacation_left'] : [];
 
         $sheet->setCellValue('A1', $title);
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
@@ -84,16 +84,20 @@ class RosterSpreadsheet
                 }
             }
 
-            $values = $metrics ? [$employee['actual'], $employee['target'], $employee['balance_prev'], $employee['balance_new'], $employee['vacation_left']] : [];
+            $values = $metrics ? [$employee['actual'], $employee['target'], $employee['balance_prev'], $employee['paid'], $employee['balance_new'], $employee['vacation_left']] : [];
             foreach ($values as $m => $value) {
                 $coord = Coordinate::stringFromColumnIndex($lastDayCol + 1 + $m).$row;
                 $sheet->setCellValue($coord, $value);
-                $sheet->getStyle($coord)->getNumberFormat()->setFormatCode($m === 4 ? '0.0' : '+0.00;-0.00;0');
+                $sheet->getStyle($coord)->getNumberFormat()->setFormatCode(match ($m) {
+                    5 => '0.0',
+                    0, 1, 3 => '0.00',
+                    default => '+0.00;-0.00;0',
+                });
             }
             if (! $metrics) {
                 continue;
             }
-            $balance = Coordinate::stringFromColumnIndex($lastDayCol + 4).$row;
+            $balance = Coordinate::stringFromColumnIndex($lastDayCol + 5).$row;
             $sheet->getStyle($balance)->getFont()->setBold(true)->getColor()
                 ->setRGB($employee['balance_new'] < 0 ? 'C0392B' : ($employee['balance_new'] > 0 ? '1E7E46' : '000000'));
         }

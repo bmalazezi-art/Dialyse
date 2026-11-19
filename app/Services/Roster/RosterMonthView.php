@@ -6,6 +6,7 @@ use App\Enums\ShiftGroup;
 use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\Location;
+use App\Models\OvertimePayout;
 use App\Models\Roster;
 use App\Models\RosterEntry;
 use App\Models\ShiftCode;
@@ -63,6 +64,7 @@ class RosterMonthView
             ->rosterOrder()->get();
 
         $balances = $this->balances->forMonth($year, $month, $employees);
+        $payoutNotes = OvertimePayout::where(['year' => $year, 'month' => $month])->pluck('note', 'employee_id');
         $byEmployee = $entries->groupBy('employee_id');
         $codes = ShiftCode::orderBy('sort')->get();
 
@@ -84,6 +86,7 @@ class RosterMonthView
                 'employment_pct' => $e->employment_pct,
                 'is_core' => $e->is_core,
                 ...$balances[$e->id],
+                'paid_note' => $payoutNotes[$e->id] ?? null,
                 // one slot per day of the month (index 0 = 1st), null = no entry
                 'entries' => $this->entriesFor($byEmployee->get($e->id, collect()), $days),
             ])->values(),
@@ -106,7 +109,8 @@ class RosterMonthView
         $masked = false;
 
         $view['employees'] = collect($view['employees'])->map(function (array $employee) use ($confidential, &$masked) {
-            foreach (['actual', 'target', 'balance_prev', 'balance_new', 'vacation_left'] as $metric) {
+            $employee['paid_note'] = null;
+            foreach (['actual', 'target', 'paid', 'balance_prev', 'balance_new', 'vacation_left'] as $metric) {
                 $employee[$metric] = null;
             }
             $employee['entries'] = array_map(function (?array $cell) use ($confidential, &$masked) {

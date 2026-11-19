@@ -7,9 +7,12 @@ use App\Http\Requests\UpdateRosterCellRequest;
 use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Models\Location;
+use App\Models\MonthlyBalance;
+use App\Models\OvertimePayout;
 use App\Models\Roster;
 use App\Services\Planner\RosterChecker;
 use App\Services\Planner\RosterPlanner;
+use App\Services\Roster\BalanceCalculator;
 use App\Services\Roster\RosterEditor;
 use App\Services\Roster\RosterMonthView;
 use Carbon\CarbonImmutable;
@@ -120,6 +123,44 @@ class RosterController extends Controller
         return back()->with('success', count($result['problems']) === 0
             ? __('flash.generated_ok')
             : __('flash.generated_with_problems', ['count' => count($result['problems'])]));
+    }
+
+    /** "davon bezahlt": overtime hours paid out this month (0 removes the entry). */
+    public function payout(Request $request, Roster $roster, BalanceCalculator $balances): RedirectResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', Rule::exists('employees', 'id')],
+            'hours' => ['required', 'numeric', 'min:0', 'max:500'],
+            'note' => ['nullable', 'string', 'max:120'],
+        ]);
+        $employee = Employee::findOrFail($validated['employee_id']);
+        $keys = ['employee_id' => $employee->id, 'year' => $roster->year, 'month' => $roster->month];
+        $old = (float) (OvertimePayout::where($keys)->value('hours') ?? 0);
+
+        if ((float) $validated['hours'] === 0.0) {
+            OvertimePayout::where($keys)->delete();
+        } else {
+            OvertimePayout::updateOrCreate($keys, ['hours' => $validated['hours'], 'note' => $validated['note'] ?? null, 'created_by' => $request->user()->id]);
+        }
+
+        // keep a stored (published) month balance in sync
+        if ($stored = MonthlyBalance::where($keys)->first()) {
+            $fresh = $balances->forMonth($roster->year, $roster->month, collect([$employee]))[$employee->id];
+            $stored->update(['paid_hours' => $fresh['paid'], 'balance_new' => $fresh['balance_new']]);
+        }
+
+        AuditLog::create([
+            'user_id' => $request->user()->id,
+            'action' => 'OvertimePayout.updated',
+            'auditable_type' => $roster->getMorphClass(),
+            'auditable_id' => $roster->id,
+            'old_values' => ['hours' => $old],
+            'new_values' => ['hours' => (float) $validated['hours'], 'note' => $validated['note'] ?? null],
+            'description' => sprintf('%s %s · %04d-%02d: paid overtime %.2f h → %.2f h',
+                $employee->first_name, $employee->last_name, $roster->year, $roster->month, $old, $validated['hours']),
+        ]);
+
+        return back()->with('success', __('flash.saved'));
     }
 
     public function publish(Request $request, Roster $roster, RosterEditor $editor): RedirectResponse

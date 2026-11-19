@@ -27,25 +27,22 @@ interface Props {
 /** Popover body for one roster cell: code, location, +/- hours, note, swap. */
 export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, locations, employees, onDone }: Props) {
     const { t, formatNumber } = useTranslation();
-    const main = locations.find((l) => l.code === 'MAIN');
+    // EGE is chosen with its own codes (VEG / SEG); the server derives the location from the code.
     const ege = locations.find((l) => l.code === 'EGE');
 
     const { data, setData, put, processing, errors, transform } = useForm({
         employee_id: employee.id,
         date: day.date,
         shift_code_id: cell?.code_id ?? (null as number | null),
-        location_id: cell?.location === 'EGE' ? (ege?.id ?? null) : (null as number | null),
+        location_id: cell?.location === 'EGE' ? (ege?.id ?? null) : (null as number | null), // kept for legacy V1+EGE cells
         extra_hours: cell?.extra_hours ? String(cell.extra_hours) : '',
         extra_reason: cell?.extra_reason ?? '',
         note: cell?.note ?? '',
     });
 
-    const selected = codes.find((c) => c.id === data.shift_code_id);
-    const canHaveLocation = selected?.group === 'early' || selected?.group === 'late';
-
     transform((d) => ({
         ...d,
-        location_id: canHaveLocation ? d.location_id : null,
+        location_id: null,
         extra_hours: d.extra_hours === '' ? 0 : Number(d.extra_hours.replace(',', '.')),
         extra_reason: d.extra_reason || null,
         note: d.note || null,
@@ -122,28 +119,7 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
                 <InputError message={errors.shift_code_id} />
             </div>
 
-            {/* Location */}
-            {canHaveLocation && ege && main && (
-                <div className="grid gap-1">
-                    <Label className="text-xs">{t('roster.edit.location')}</Label>
-                    <div className="bg-muted inline-flex w-fit rounded-md p-0.5 text-xs">
-                        {[main, ege].map((l) => {
-                            const active = (data.location_id ?? main.id) === l.id;
-                            return (
-                                <button
-                                    key={l.id}
-                                    type="button"
-                                    onClick={() => setData('location_id', l.code === 'MAIN' ? null : l.id)}
-                                    className={cn('rounded px-2 py-1', active ? 'bg-background shadow-sm' : 'text-muted-foreground')}
-                                >
-                                    {l.name}
-                                </button>
-                            );
-                        })}
-                    </div>
-                    <InputError message={errors.location_id} />
-                </div>
-            )}
+            <InputError message={errors.location_id} />
 
             {/* Extra hours */}
             <div className="grid grid-cols-[90px_1fr] gap-2">

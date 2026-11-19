@@ -39,6 +39,13 @@ The active locale comes from `users.locale` (`SetLocale` middleware).
 - The balance (Saldo) carries over month to month; it is fixed when the month is published.
 - Core staff (5 key people) are marked with the "Core" flag on the Employees screen.
 
+## Shift codes (as on the paper form)
+
+V1–V3 / S1–S3 early/late in room 1–3 · VEG / SEG early/late in EGE · F day off · FA time off in lieu (uses overtime) ·
+U vacation · A paid leave · K sick (confidential) · M maternity protection (confidential) · UA unpaid absence (lowers SOLL) ·
+FB further training · Sch vocational school.
+"davon bezahlt" (paid-out overtime) is entered per person and month in the roster grid and lowers the new balance.
+
 ## Assumptions still to confirm with the unit
 
 - MAIN location: 2 early + 2 late, Mon–Sat. EGE: 2 early + 2 late Mon/Wed/Fri, 2 early Tue/Thu/Sat. Sunday closed.

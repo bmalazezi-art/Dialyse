@@ -5,6 +5,7 @@ namespace App\Services\Roster;
 use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\MonthlyBalance;
+use App\Models\OvertimePayout;
 use App\Models\Roster;
 use App\Models\RosterEntry;
 use Carbon\CarbonImmutable;
@@ -21,7 +22,7 @@ class BalanceCalculator
 {
     /**
      * @param  Collection<int, Employee>  $employees
-     * @return array<int, array{actual: float, target: float, balance_prev: float, balance_new: float, vacation_left: float}>
+     * @return array<int, array{actual: float, target: float, paid: float, balance_prev: float, balance_new: float, vacation_left: float}>
      */
     public function forMonth(int $year, int $month, Collection $employees): array
     {
@@ -43,7 +44,7 @@ class BalanceCalculator
             foreach ($employees as $employee) {
                 $carry[$employee->id] = isset($stored[$employee->id])
                     ? (float) $stored[$employee->id]
-                    : $carry[$employee->id] + $live[$employee->id]['actual'] - $live[$employee->id]['target'];
+                    : $carry[$employee->id] + $live[$employee->id]['actual'] - $live[$employee->id]['target'] - $live[$employee->id]['paid'];
             }
         }
 
@@ -54,13 +55,15 @@ class BalanceCalculator
         foreach ($employees as $employee) {
             $actual = round($current[$employee->id]['actual'], 2);
             $targetHours = $current[$employee->id]['target'];
+            $paid = $current[$employee->id]['paid'];
             $prev = round($carry[$employee->id], 2);
 
             $result[$employee->id] = [
                 'actual' => $actual,
                 'target' => $targetHours,
+                'paid' => $paid,
                 'balance_prev' => $prev,
-                'balance_new' => round($prev + $actual - $targetHours, 2),
+                'balance_new' => round($prev + $actual - $targetHours - $paid, 2),
                 'vacation_left' => round((float) $employee->vacation_days_per_year - ($vacationUsed[$employee->id] ?? 0), 1),
             ];
         }
@@ -68,7 +71,7 @@ class BalanceCalculator
         return $result;
     }
 
-    /** @return array<int, array{actual: float, target: float}> */
+    /** @return array<int, array{actual: float, target: float, paid: float}> */
     private function monthTotals(int $year, int $month, Collection $employees): array
     {
         $start = CarbonImmutable::create($year, $month, 1);
@@ -79,15 +82,23 @@ class BalanceCalculator
             ->whereIn('employee_id', $employees->pluck('id'))
             ->get()->groupBy('employee_id');
 
+        $paid = OvertimePayout::where(['year' => $year, 'month' => $month])
+            ->whereIn('employee_id', $employees->pluck('id'))->pluck('hours', 'employee_id');
+
         $totals = [];
         foreach ($employees as $employee) {
             $actual = 0.0;
+            $unpaidDays = 0;
             foreach ($entries->get($employee->id, collect()) as $entry) {
                 $actual += WorkTime::creditedHours($entry->shiftCode, (float) $entry->extra_hours, $employee);
+                if (WorkTime::reducesTarget($entry->shiftCode) && $entry->date->isWeekday() && ! isset($holidays[$entry->date->toDateString()])) {
+                    $unpaidDays++;
+                }
             }
             $totals[$employee->id] = [
                 'actual' => $actual,
-                'target' => WorkTime::targetHours($employee, $year, $month, $holidays),
+                'target' => round(max(0, WorkTime::targetHours($employee, $year, $month, $holidays) - $unpaidDays * WorkTime::dailyHours($employee)), 2),
+                'paid' => (float) ($paid[$employee->id] ?? 0),
             ];
         }
 

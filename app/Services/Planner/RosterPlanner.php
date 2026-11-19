@@ -82,6 +82,9 @@ class RosterPlanner
     /** @var array<string, list<ShiftCode>> group => room codes in order (V1, V2, V3 …) */
     private array $roomCodes;
 
+    /** @var array<int, array<string, list<ShiftCode>>> location => group => codes bound to that location (VEG, SEG) */
+    private array $locationCodes = [];
+
     /** @return array{created: int, kept: int, problems: list<array<string, mixed>>, shortfall: array<string, int>} */
     public function generate(Roster $roster, string $mode = self::MODE_REPLACE): array
     {
@@ -119,8 +122,14 @@ class RosterPlanner
 
         $codes = ShiftCode::where('active', true)->orderBy('sort')->get();
         foreach (['early', 'late'] as $group) {
-            $this->roomCodes[$group] = $codes->filter(fn ($c) => $c->group->value === $group)->values()->all();
+            $inGroup = $codes->filter(fn ($c) => $c->group->value === $group);
+            // main unit: room codes without a fixed location (V1–V3 / S1–S3)
+            $this->roomCodes[$group] = $inGroup->whereNull('location_id')->values()->all();
             $this->groupCode[$group] = $this->roomCodes[$group][0];
+            // other locations: their own codes (VEG / SEG for EGE)
+            foreach ($inGroup->whereNotNull('location_id')->groupBy('location_id') as $locationId => $locationCodes) {
+                $this->locationCodes[$locationId][$group] = $locationCodes->values()->all();
+            }
         }
 
         $this->days = [];
@@ -168,7 +177,7 @@ class RosterPlanner
                 || in_array($entry->shiftCode->group, [ShiftGroup::Absence, ShiftGroup::Training], true);
             if ($keep && isset($dayIndex[$entry->date->toDateString()])) {
                 $this->fixed[$entry->employee_id][$dayIndex[$entry->date->toDateString()]] = [
-                    'code' => $entry->shiftCode, 'location' => $entry->location_id, 'group' => $entry->shiftCode->group->value,
+                    'code' => $entry->shiftCode, 'location' => $entry->location_id ?? $entry->shiftCode->location_id, 'group' => $entry->shiftCode->group->value,
                 ];
             }
         }
@@ -180,10 +189,14 @@ class RosterPlanner
 
         foreach ($this->employees as $employee) {
             $credited = 0.0;
-            foreach ($this->fixed[$employee->id] ?? [] as $cell) {
+            $unpaid = 0;
+            foreach ($this->fixed[$employee->id] ?? [] as $i => $cell) {
                 $credited += WorkTime::creditedHours($cell['code'], 0, $employee);
+                if (WorkTime::reducesTarget($cell['code']) && $this->days[$i]->isWeekday() && ! isset($holidays[$this->days[$i]->toDateString()])) {
+                    $unpaid++;
+                }
             }
-            $target = WorkTime::targetHours($employee, $start->year, $start->month, $holidays);
+            $target = WorkTime::targetHours($employee, $start->year, $start->month, $holidays) - $unpaid * WorkTime::dailyHours($employee);
             $this->need[$employee->id] = max(0, (int) round(($target - $credited) / $shiftHours));
 
             // Spread over weeks proportionally to the open days the person is still available.
@@ -492,8 +505,10 @@ class RosterPlanner
                     if (isset($assign[$id][$i])) {
                         ['group' => $g, 'location' => $loc] = $assign[$id][$i];
                         $key = "$loc:$g";
-                        $rooms = array_values(array_filter($this->roomCodes[$g], fn ($c) => ! in_array($c->id, $usedRooms[$key] ?? [], true)))
-                            ?: $this->roomCodes[$g];
+                        $pool = $loc !== $this->mainId && ! empty($this->locationCodes[$loc][$g])
+                            ? $this->locationCodes[$loc][$g]
+                            : $this->roomCodes[$g];
+                        $rooms = array_values(array_filter($pool, fn ($c) => ! in_array($c->id, $usedRooms[$key] ?? [], true))) ?: $pool;
                         $codeId = $rooms[($roomIndex[$key] ?? 0) % count($rooms)]->id;
                         $roomIndex[$key] = ($roomIndex[$key] ?? 0) + 1;
                         $locationId = $loc === $this->mainId ? null : $loc;

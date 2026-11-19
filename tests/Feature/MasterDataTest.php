@@ -175,7 +175,7 @@ class MasterDataTest extends TestCase
         $this->get('/shift-codes?year=2026')->assertInertia(fn (Assert $page) => $page
             ->where('year', 2026)
             ->has('holidays', 10)
-            ->has('codes', 11)
+            ->has('codes', 17)
             ->has('locations', 2)
             ->where('locations.1.rules.late', [2, 0, 2, 0, 2, 0, 0]));
 

@@ -128,7 +128,7 @@ class RosterPlannerTest extends TestCase
         $this->fix('Yılmaz', '2026-12-09', 'K');
         $this->fix('Koch', '2026-12-10', 'S2', locked: true);         // approved wish to work
         $this->fix('Wagner', '2026-12-15', 'V1');                     // plain manual cell → re-planned
-        $this->fix('Hartmann', '2026-12-08', 'B');
+        $this->fix('Hartmann', '2026-12-08', 'Sch');
 
         $result = app(RosterPlanner::class)->generate($this->roster);
         $this->assertSame(4, $result['kept']);
@@ -140,7 +140,7 @@ class RosterPlannerTest extends TestCase
         $this->assertSame('K', $cell('Yılmaz', '2026-12-09')->shiftCode->code);
         $this->assertSame('S2', $cell('Koch', '2026-12-10')->shiftCode->code);
         $this->assertTrue($cell('Koch', '2026-12-10')->locked);
-        $this->assertSame('B', $cell('Hartmann', '2026-12-08')->shiftCode->code);
+        $this->assertSame('Sch', $cell('Hartmann', '2026-12-08')->shiftCode->code);
         // rest rule around the fixed late shift: Koch not early on 11 Dec
         $this->assertNotSame(ShiftGroup::Early, $cell('Koch', '2026-12-11')->shiftCode->group);
     }

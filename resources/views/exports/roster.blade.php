@@ -49,7 +49,7 @@
                     <th style="background: {{ $tone($day) }}">{{ __('weekday.'.$weekdays[$day['weekday'] - 1]) }}<br>{{ $day['day'] }}</th>
                 @endforeach
                 @if ($showBalances)
-                    @foreach (['actual', 'target', 'balance_prev', 'balance_new', 'vacation_left'] as $metric)
+                    @foreach (['actual', 'target', 'balance_prev', 'paid', 'balance_new', 'vacation_left'] as $metric)
                         <th class="metric">{{ __('roster.col.'.$metric) }}</th>
                     @endforeach
                 @endif
@@ -74,6 +74,7 @@
                         <td class="metric">{{ $num($employee['actual']) }}</td>
                         <td class="metric">{{ $num($employee['target']) }}</td>
                         <td class="metric">{{ $signed($employee['balance_prev']) }}</td>
+                        <td class="metric">{{ $employee['paid'] > 0 ? $num($employee['paid']) : '' }}</td>
                         <td class="metric {{ $employee['balance_new'] < 0 ? 'neg' : ($employee['balance_new'] > 0 ? 'pos' : '') }}">{{ $signed($employee['balance_new']) }}</td>
                         <td class="metric">{{ $num($employee['vacation_left'], 1) }}</td>
                     @endif
@@ -88,7 +89,7 @@
                             @if ($cg['need'] > 0 || $cg['have'] > 0){{ $cg['have'] }}/{{ $cg['need'] }}@endif
                         </td>
                     @endforeach
-                    @if ($showBalances)<td class="metric" colspan="5"></td>@endif
+                    @if ($showBalances)<td class="metric" colspan="6"></td>@endif
                 </tr>
             @endforeach
         </tbody>

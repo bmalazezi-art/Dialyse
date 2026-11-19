@@ -40,7 +40,7 @@ class ExportAndOverviewTest extends TestCase
 
         foreach ([
             ['Keller', 'V1', null, 'Training'], ['Wagner', 'V2', $ege, null], ['Koch', 'S1', null, null],
-            ['Yılmaz', 'K', null, null], ['Hartmann', 'B', null, null],
+            ['Yılmaz', 'K', null, null], ['Hartmann', 'Sch', null, null],
         ] as [$last, $c, $loc, $note]) {
             RosterEntry::create(['roster_id' => $this->roster->id, 'employee_id' => $emp($last), 'date' => '2026-11-12',
                 'shift_code_id' => $code($c), 'location_id' => $loc, 'note' => $note]);
@@ -118,7 +118,7 @@ class ExportAndOverviewTest extends TestCase
             ->where('shifts.0.people.0.name', 'Anna Keller') // main unit before EGE
             ->where('shifts.0.people.1.location', 'EGE')
             ->where('shifts.1.people.0.name', 'Daniel Koch')
-            ->where('absent', fn ($absent) => collect($absent)->pluck('code')->sort()->values()->all() === ['AB', 'B']) // sick is confidential
+            ->where('absent', fn ($absent) => collect($absent)->pluck('code')->sort()->values()->all() === ['AB', 'Sch']) // sick is confidential
             ->has('week', 7)
             ->where('week.1.late.0.short', 'Anna K.'));
 

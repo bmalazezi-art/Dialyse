@@ -286,5 +286,10 @@
     "mail.invite.line1": "an account has been created for you in the duty roster of the dialysis unit. Click the button to choose your password.",
     "mail.invite.action": "Choose password",
     "mail.invite.line2": "The link is valid for 7 days. If it has expired, ask the unit admin for a new one.",
-    "mail.invite.salutation": "Your dialysis unit team"
+    "mail.invite.salutation": "Your dialysis unit team",
+    "roster.col.paid": "Paid out",
+    "roster.paid.edit": "Enter paid-out overtime",
+    "roster.paid.hours": "Overtime paid out this month (h)",
+    "roster.paid.note": "Note (optional)",
+    "roster.paid.hint": "These hours are deducted from the new balance. Balance carried over: :balance h."
 }

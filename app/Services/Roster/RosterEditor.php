@@ -9,6 +9,7 @@ use App\Models\Location;
 use App\Models\MonthlyBalance;
 use App\Models\Roster;
 use App\Models\RosterEntry;
+use App\Models\ShiftCode;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +47,9 @@ class RosterEditor
             }
 
             // The main unit is the default location and stored as null; only other locations (EGE) are explicit.
-            $locationId = $data['location_id'] ?? null;
+            // A code bound to a location (VEG / SEG → EGE) decides the location itself.
+            $codeLocation = ShiftCode::whereKey($data['shift_code_id'])->value('location_id');
+            $locationId = $codeLocation ?? ($data['location_id'] ?? null);
             if ($locationId !== null && (int) $locationId === Location::where('code', 'MAIN')->value('id')) {
                 $locationId = null;
             }
@@ -138,13 +141,15 @@ class RosterEditor
             $roster->entries()->update(['changed_after_publish' => false]);
             $roster->update(['status' => RosterStatus::Published, 'published_at' => now(), 'published_by' => $user->id]);
 
-            $employees = Employee::whereIn('id', $roster->entries()->select('employee_id'))->get();
+            // everyone active (they all have a target) plus anyone with entries in this month
+            $employees = Employee::where('active', true)->orWhereIn('id', $roster->entries()->select('employee_id'))->get();
             foreach ($this->balances->forMonth($roster->year, $roster->month, $employees) as $employeeId => $balance) {
                 MonthlyBalance::updateOrCreate(
                     ['employee_id' => $employeeId, 'year' => $roster->year, 'month' => $roster->month],
                     [
                         'target_hours' => $balance['target'],
                         'actual_hours' => $balance['actual'],
+                        'paid_hours' => $balance['paid'],
                         'balance_prev' => $balance['balance_prev'],
                         'balance_new' => $balance['balance_new'],
                         'vacation_left' => $balance['vacation_left'],

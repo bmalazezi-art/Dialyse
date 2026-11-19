@@ -46,15 +46,15 @@ class UpdateRosterCellRequest extends FormRequest
                 $validator->errors()->add('date', __('errors.date_outside_roster'));
             }
 
-            if ($this->filled('location_id') && $this->filled('shift_code_id')) {
-                $location = Location::find($this->input('location_id'));
-                $code = ShiftCode::find($this->input('shift_code_id'));
-                if (! in_array($code->group, [ShiftGroup::Early, ShiftGroup::Late], true)) {
-                    $validator->errors()->add('location_id', __('errors.location_needs_shift'));
-                }
-                if ($location->code === 'EGE' && ! Employee::find($this->input('employee_id'))->can_work_ege) {
-                    $validator->errors()->add('location_id', __('errors.not_ege_qualified'));
-                }
+            $code = $this->filled('shift_code_id') ? ShiftCode::find($this->input('shift_code_id')) : null;
+            if ($this->filled('location_id') && $code && ! in_array($code->group, [ShiftGroup::Early, ShiftGroup::Late], true)) {
+                $validator->errors()->add('location_id', __('errors.location_needs_shift'));
+            }
+
+            // effective location: the code's own (VEG/SEG) or the chosen one
+            $locationId = $code?->location_id ?? ($this->filled('location_id') ? (int) $this->input('location_id') : null);
+            if ($locationId && Location::whereKey($locationId)->value('code') === 'EGE' && ! Employee::find($this->input('employee_id'))->can_work_ege) {
+                $validator->errors()->add($code?->location_id ? 'shift_code_id' : 'location_id', __('errors.not_ege_qualified'));
             }
         }];
     }

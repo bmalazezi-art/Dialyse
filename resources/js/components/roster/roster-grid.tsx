@@ -1,7 +1,10 @@
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { router } from '@inertiajs/react';
 import { Lock, Star } from 'lucide-react';
 import { createContext, useContext, useState } from 'react';
 import { CellEditor } from './cell-editor';
@@ -34,7 +37,7 @@ const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 const NAME_W = 220;
 const DAY_W = 42;
 const METRIC_W = 64;
-const METRICS = ['actual', 'target', 'balance_prev', 'balance_new', 'vacation_left'] as const;
+const METRICS = ['actual', 'target', 'balance_prev', 'paid', 'balance_new', 'vacation_left'] as const;
 /** right offset of each metric column; the last one sits at the right edge */
 const metricRight = (index: number) => (METRICS.length - 1 - index) * METRIC_W;
 
@@ -166,6 +169,7 @@ function EmployeeRow({
                   actual: formatNumber(employee.actual ?? 0, 2),
                   target: formatNumber(employee.target ?? 0, 2),
                   balance_prev: signed(employee.balance_prev ?? 0),
+                  paid: <PaidCell employee={employee} />,
                   balance_new: (
                       <span
                           className={cn(
@@ -365,5 +369,79 @@ function CoverageCell({ coverage, day }: { coverage: DayCoverage; day: RosterDay
                 ))}
             </TooltipContent>
         </Tooltip>
+    );
+}
+
+/** "davon bezahlt": overtime paid out this month – editable by the admin. */
+function PaidCell({ employee }: { employee: RosterEmployee }) {
+    const edit = useContext(EditContext);
+    const { t, formatNumber } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const [hours, setHours] = useState('');
+    const [note, setNote] = useState('');
+    const [busy, setBusy] = useState(false);
+    const paid = employee.paid ?? 0;
+    const label = paid > 0 ? formatNumber(paid, 2) : '–';
+
+    if (!edit) return <span title={employee.paid_note ?? undefined}>{label}</span>;
+
+    const openEditor = (o: boolean) => {
+        if (o) {
+            setHours(paid > 0 ? String(paid).replace('.', ',') : '');
+            setNote(employee.paid_note ?? '');
+        }
+        setOpen(o);
+    };
+
+    const save = (e: React.FormEvent) => {
+        e.preventDefault();
+        router.post(
+            route('roster.payout', edit.rosterId),
+            { employee_id: employee.id, hours: Number(hours.replace(',', '.')) || 0, note: note || null },
+            { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onSuccess: () => setOpen(false) },
+        );
+    };
+
+    return (
+        <Popover open={open} onOpenChange={openEditor}>
+            <PopoverTrigger asChild>
+                <button
+                    type="button"
+                    className="hover:bg-muted w-full rounded px-1 text-right tabular-nums underline-offset-2 hover:underline"
+                    title={employee.paid_note ?? t('roster.paid.edit')}
+                >
+                    {label}
+                </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-64" align="end">
+                <form onSubmit={save} className="grid gap-2 text-sm">
+                    <div className="font-semibold">{employee.name}</div>
+                    <p className="text-muted-foreground text-xs">{t('roster.paid.hint', { balance: formatNumber(employee.balance_prev ?? 0, 2) })}</p>
+                    <label className="grid gap-1 text-xs">
+                        {t('roster.paid.hours')}
+                        <Input
+                            inputMode="decimal"
+                            value={hours}
+                            onChange={(e) => setHours(e.target.value)}
+                            placeholder="0"
+                            autoFocus
+                            className="h-8"
+                        />
+                    </label>
+                    <label className="grid gap-1 text-xs">
+                        {t('roster.paid.note')}
+                        <Input value={note} onChange={(e) => setNote(e.target.value)} className="h-8" />
+                    </label>
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" size="sm" variant="outline" onClick={() => setOpen(false)}>
+                            {t('common.cancel')}
+                        </Button>
+                        <Button type="submit" size="sm" disabled={busy}>
+                            {t('common.save')}
+                        </Button>
+                    </div>
+                </form>
+            </PopoverContent>
+        </Popover>
     );
 }

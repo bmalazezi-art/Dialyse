@@ -12,6 +12,9 @@ use Carbon\CarbonImmutable;
  *  - SOLL = Mon–Fri working days of the month (without public holidays) × daily hours.
  *  - Daily hours = full-time weekly hours / 5 × employment %.
  *  - Absence codes that count as working time but have 0 h (vacation, sick) are credited with the daily hours.
+ *  - Unpaid absence (absence code that does NOT count as working time, e.g. UA) lowers SOLL by the daily hours
+ *    on Mon–Fri working days.
+ *  - Paid-out overtime ("davon bezahlt") is subtracted from the new balance.
  */
 class WorkTime
 {
@@ -38,6 +41,11 @@ class WorkTime
     public static function targetHours(Employee $employee, int $year, int $month, array $holidays): float
     {
         return round(self::workingDays($year, $month, $holidays) * self::dailyHours($employee), 2);
+    }
+
+    public static function reducesTarget(ShiftCode $code): bool
+    {
+        return $code->group === ShiftGroup::Absence && ! $code->counts_as_work;
     }
 
     /** Hours credited for one roster entry (shift hours or daily credit, plus +/- extra hours). */

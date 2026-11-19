@@ -44,6 +44,9 @@ export interface RosterEmployee {
     // null for read-only viewers (balances are not shared with them)
     actual: number | null;
     target: number | null;
+    /** overtime paid out this month ("davon bezahlt") */
+    paid: number | null;
+    paid_note: string | null;
     balance_prev: number | null;
     balance_new: number | null;
     vacation_left: number | null;
