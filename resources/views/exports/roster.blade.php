@@ -1,0 +1,101 @@
+@php
+    $weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+    $tone = fn ($day) => $day['holiday'] || $day['weekday'] === 7 ? '#efefef' : ($day['weekday'] === 6 ? '#f2f7fd' : '#ffffff');
+    $num = fn ($v, $d = 2) => number_format($v, $d, app()->getLocale() === 'de' ? ',' : '.', '');
+    $signed = fn ($v) => ($v > 0 ? '+' : '').$num($v);
+@endphp
+<!DOCTYPE html>
+<html lang="{{ app()->getLocale() }}">
+<head>
+    <meta charset="utf-8">
+    <title>{{ $title }}</title>
+    <style>
+        @page { margin: 14mm 10mm; }
+        body { font-family: "DejaVu Sans", sans-serif; font-size: 7.5px; color: #111; }
+        h1 { font-size: 13px; margin: 0 0 2px; }
+        .sub { color: #555; margin-bottom: 8px; }
+        table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+        th, td { border: 0.5px solid #d1d5db; padding: 2px 1px; text-align: center; }
+        th { font-weight: bold; }
+        .name { text-align: left; width: 135px; padding-left: 4px; }
+        .name small { color: #666; font-weight: normal; }
+        .chip { color: #fff; font-weight: bold; display: block; padding: 2px 0; border-radius: 2px; }
+        .ege { outline: 1.5px solid #38bdf8; border: 1.5px solid #38bdf8; }
+        .metric { width: 34px; text-align: right; padding-right: 3px; background: #f6f6f6; }
+        .neg { color: #c0392b; font-weight: bold; }
+        .pos { color: #1e7e46; font-weight: bold; }
+        .under { background: #fde68a; font-weight: bold; }
+        .mark { color: #d6364a; }
+        .legend { margin-top: 8px; }
+        .legend span { display: inline-block; margin-right: 10px; }
+        .legend b { color: #fff; padding: 1px 4px; border-radius: 2px; }
+        .footer { margin-top: 6px; color: #666; }
+    </style>
+</head>
+<body>
+    <h1>{{ $title }}</h1>
+    <div class="sub">
+        {{ __('roster.status.'.$roster['status']) }}
+        @if ($roster['published_at']) · {{ \Carbon\Carbon::parse($roster['published_at'])->format('d.m.Y H:i') }} @endif
+        · {{ __('roster.footer', ['employees' => count($employees), 'days' => count($days)]) }}
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th class="name">{{ __('roster.col.employee') }}</th>
+                @foreach ($days as $day)
+                    <th style="background: {{ $tone($day) }}">{{ __('weekday.'.$weekdays[$day['weekday'] - 1]) }}<br>{{ $day['day'] }}</th>
+                @endforeach
+                @foreach (['actual', 'target', 'balance_prev', 'balance_new', 'vacation_left'] as $metric)
+                    <th class="metric">{{ __('roster.col.'.$metric) }}</th>
+                @endforeach
+            </tr>
+        </thead>
+        <tbody>
+            @foreach ($employees as $employee)
+                <tr>
+                    <td class="name">
+                        {{ $employee['name'] }}@if ($employee['is_core']) ★@endif<br>
+                        <small>{{ __('employee.'.$employee['role']) }} · {{ $employee['employment_pct'] }}%</small>
+                    </td>
+                    @foreach ($employee['entries'] as $i => $cell)
+                        @php $code = $cell ? ($codesById[$cell['code_id']] ?? null) : null; @endphp
+                        <td style="background: {{ $tone($days[$i]) }}">
+                            @if ($code)
+                                <span class="chip {{ $cell['location'] === 'EGE' ? 'ege' : '' }}" style="background: {{ $code['color'] }}">{{ $code['code'] }}@if ($cell['changed'] || $cell['note'] || $cell['extra_hours'] != 0 || $cell['swapped_with'])<span class="mark">•</span>@endif</span>
+                            @endif
+                        </td>
+                    @endforeach
+                    <td class="metric">{{ $num($employee['actual']) }}</td>
+                    <td class="metric">{{ $num($employee['target']) }}</td>
+                    <td class="metric">{{ $signed($employee['balance_prev']) }}</td>
+                    <td class="metric {{ $employee['balance_new'] < 0 ? 'neg' : ($employee['balance_new'] > 0 ? 'pos' : '') }}">{{ $signed($employee['balance_new']) }}</td>
+                    <td class="metric">{{ $num($employee['vacation_left'], 1) }}</td>
+                </tr>
+            @endforeach
+            @foreach (['early', 'late'] as $group)
+                <tr>
+                    <td class="name"><b>{{ __('roster.coverage_title') }}</b> – {{ __('shift_group.'.$group) }}</td>
+                    @foreach ($coverage as $i => $c)
+                        @php $cg = $c[$group]; @endphp
+                        <td class="{{ $cg['have'] < $cg['need'] ? 'under' : '' }}" style="{{ $cg['have'] < $cg['need'] ? '' : 'background: '.$tone($days[$i]) }}">
+                            @if ($cg['need'] > 0 || $cg['have'] > 0){{ $cg['have'] }}/{{ $cg['need'] }}@endif
+                        </td>
+                    @endforeach
+                    <td class="metric" colspan="5"></td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
+
+    <div class="legend">
+        @foreach ($codes as $code)
+            <span><b style="background: {{ $code['color'] }}">{{ $code['code'] }}</b> {{ $code['label'] }}</span>
+        @endforeach
+        <span>{{ __('roster.legend_ege') }}</span>
+        <span><span class="mark">•</span> {{ __('export.marker') }}</span>
+    </div>
+    <div class="footer">{{ __('export.generated', ['date' => now()->format('d.m.Y H:i')]) }}</div>
+</body>
+</html>

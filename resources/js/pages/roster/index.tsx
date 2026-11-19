@@ -6,11 +6,11 @@ import { ShiftChip } from '@/components/shift-chip';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import AppLayout from '@/layouts/app-layout';
 import { useTranslation } from '@/lib/i18n';
 import { Head, Link, router } from '@inertiajs/react';
-import { CalendarPlus, CalendarX2, ChevronLeft, ChevronRight, Download, Printer, Send, Sparkles } from 'lucide-react';
+import { CalendarPlus, CalendarX2, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, Printer, Send, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 
 export default function RosterIndex(props: RosterPageProps) {
@@ -50,7 +50,7 @@ export default function RosterIndex(props: RosterPageProps) {
                     <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
                     {roster && <Badge variant={roster.status === 'published' ? 'default' : 'secondary'}>{t(`roster.status.${roster.status}`)}</Badge>}
 
-                    <div className="flex items-center gap-1 sm:ml-4">
+                    <div className="flex items-center gap-1 sm:ml-4 print:ml-0">
                         <Button variant="outline" size="icon" asChild aria-label={t('common.previous')}>
                             <Link href={route('roster.index', { month: prevMonth })} preserveScroll>
                                 <ChevronLeft />
@@ -64,12 +64,26 @@ export default function RosterIndex(props: RosterPageProps) {
                         </Button>
                     </div>
 
-                    <div className="ml-auto flex items-center gap-2">
-                        <ComingSoon milestone="M7">
-                            <Button variant="outline" disabled>
-                                <Download /> {t('roster.export')}
-                            </Button>
-                        </ComingSoon>
+                    <div className="ml-auto flex items-center gap-2 print:hidden">
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="outline" disabled={!roster}>
+                                    <Download /> {t('roster.export')}
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem asChild>
+                                    <a href={route('roster.export', { month, format: 'xlsx' })} download>
+                                        <FileSpreadsheet /> {t('export.xlsx')}
+                                    </a>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem asChild>
+                                    <a href={route('roster.export', { month, format: 'pdf' })} download>
+                                        <FileText /> {t('export.pdf')}
+                                    </a>
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                         <Button variant="outline" onClick={() => window.print()} disabled={!roster}>
                             <Printer /> {t('roster.print')}
                         </Button>
@@ -115,7 +129,11 @@ export default function RosterIndex(props: RosterPageProps) {
                             <span className="text-muted-foreground ml-auto">{canManage ? t('roster.hint_edit') : t('roster.read_only')}</span>
                         </div>
 
-                        {canManage && <ChecksPanel problems={props.problems} />}
+                        {canManage && (
+                            <div className="print:hidden">
+                                <ChecksPanel problems={props.problems} />
+                            </div>
+                        )}
 
                         <RosterGrid {...props} />
 
@@ -157,17 +175,5 @@ export default function RosterIndex(props: RosterPageProps) {
                 </DialogContent>
             </Dialog>
         </AppLayout>
-    );
-}
-
-function ComingSoon({ milestone, children }: { milestone: string; children: React.ReactNode }) {
-    const { t } = useTranslation();
-    return (
-        <Tooltip>
-            <TooltipTrigger asChild>
-                <span tabIndex={0}>{children}</span>
-            </TooltipTrigger>
-            <TooltipContent>{t('placeholder.coming', { milestone })}</TooltipContent>
-        </Tooltip>
     );
 }

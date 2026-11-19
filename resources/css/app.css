@@ -177,3 +177,45 @@
         @apply bg-background text-foreground;
     }
 }
+
+/* Print: only the roster page content, landscape A3, grid without scrolling or sticky columns. */
+@media print {
+    @page {
+        size: A3 landscape;
+        margin: 8mm;
+    }
+
+    html,
+    body {
+        background: #fff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    [data-sidebar='sidebar'],
+    [data-variant][data-side],
+    [role='status'] {
+        display: none !important;
+    }
+
+    main,
+    [data-roster-scroll] {
+        margin: 0 !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+    }
+
+    [data-roster-scroll] {
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    [data-roster-scroll] .sticky {
+        position: static !important;
+    }
+
+    [data-roster-scroll] table {
+        width: 100% !important;
+        font-size: 8px;
+    }
+}

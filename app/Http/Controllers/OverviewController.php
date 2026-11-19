@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\RosterStatus;
+use App\Enums\ShiftGroup;
+use App\Models\Holiday;
+use App\Models\RosterEntry;
+use App\Models\ShiftCode;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * "Today" overview for doctors (and the admin): who works early / late today, who is absent,
+ * and the next 7 days. Doctors only see published rosters.
+ */
+class OverviewController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $value = $request->query('date');
+        $date = is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)
+            ? CarbonImmutable::parse($value)
+            : CarbonImmutable::today();
+        $publishedOnly = ! $request->user()->can('manage-roster');
+
+        $until = $date->addDays(6);
+        $entries = RosterEntry::with(['shiftCode', 'employee', 'location', 'roster'])
+            ->whereBetween('date', [$date->toDateString(), $until->toDateString()])
+            ->when($publishedOnly, fn ($q) => $q->whereHas('roster', fn ($r) => $r->where('status', RosterStatus::Published)))
+            ->get()
+            ->groupBy(fn (RosterEntry $e) => $e->date->toDateString());
+
+        $holidays = Holiday::whereBetween('date', [$date->toDateString(), $until->toDateString()])->get()
+            ->mapWithKeys(fn ($h) => [$h->date->toDateString() => $h->name]);
+
+        $today = $entries->get($date->toDateString(), collect());
+
+        return Inertia::render('overview/index', [
+            'date' => $date->toDateString(),
+            'prevDate' => $date->subDay()->toDateString(),
+            'nextDate' => $date->addDay()->toDateString(),
+            'holiday' => $holidays[$date->toDateString()] ?? null,
+            'planned' => $today->isNotEmpty(),
+            'shifts' => collect(['early', 'late'])->map(fn ($group) => [
+                'group' => $group,
+                ...$this->times($today, $group),
+                'people' => $this->people($today, $group),
+            ]),
+            'absent' => $today
+                ->filter(fn ($e) => in_array($e->shiftCode->group, [ShiftGroup::Absence, ShiftGroup::Training], true))
+                ->map(fn ($e) => ['name' => $this->name($e), 'code' => $e->shiftCode->code, 'label' => $e->shiftCode->label, 'color' => $e->shiftCode->color])
+                ->values(),
+            'week' => collect(range(0, 6))->map(function ($offset) use ($date, $entries, $holidays) {
+                $day = $date->addDays($offset);
+                $dayEntries = $entries->get($day->toDateString(), collect());
+
+                return [
+                    'date' => $day->toDateString(),
+                    'weekday' => $day->isoWeekday(),
+                    'holiday' => $holidays[$day->toDateString()] ?? null,
+                    'early' => $this->people($dayEntries, 'early'),
+                    'late' => $this->people($dayEntries, 'late'),
+                ];
+            }),
+        ]);
+    }
+
+    /** @return list<array{name: string, short: string, code: string, color: string, location: ?string}> */
+    private function people(Collection $entries, string $group): array
+    {
+        return $entries
+            ->filter(fn (RosterEntry $e) => $e->shiftCode->group->value === $group)
+            ->sortBy(fn (RosterEntry $e) => [$e->location?->code === 'EGE' ? 1 : 0, $e->shiftCode->code])
+            ->map(fn (RosterEntry $e) => [
+                'name' => $this->name($e),
+                'short' => $e->employee->first_name.' '.mb_substr($e->employee->last_name, 0, 1).'.',
+                'code' => $e->shiftCode->code,
+                'color' => $e->shiftCode->color,
+                'location' => $e->location?->code,
+                'core' => $e->employee->is_core,
+            ])->values()->all();
+    }
+
+    /** @return array{starts_at: ?string, ends_at: ?string} */
+    private function times(Collection $entries, string $group): array
+    {
+        $code = $entries->first(fn ($e) => $e->shiftCode->group->value === $group)?->shiftCode
+            ?? ShiftCode::where('group', $group)->orderBy('sort')->first();
+
+        return ['starts_at' => $code?->starts_at ? substr($code->starts_at, 0, 5) : null, 'ends_at' => $code?->ends_at ? substr($code->ends_at, 0, 5) : null];
+    }
+
+    private function name(RosterEntry $e): string
+    {
+        return "{$e->employee->first_name} {$e->employee->last_name}";
+    }
+}

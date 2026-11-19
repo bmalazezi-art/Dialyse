@@ -1,7 +1,7 @@
 import { useTranslation } from '@/lib/i18n';
 import { type NavItem, type SharedData } from '@/types';
 import { usePage } from '@inertiajs/react';
-import { CalendarCheck, CalendarDays, History, Inbox, Tags, Users } from 'lucide-react';
+import { CalendarCheck, CalendarDays, History, Inbox, Sun, Tags, Users } from 'lucide-react';
 
 /**
  * Sidebar entries for the signed-in user. Visibility mirrors the route middleware in routes/web.php;
@@ -13,6 +13,7 @@ export function useNavItems(): NavItem[] {
     const can = auth.can;
 
     const items: { item: NavItem; visible: boolean }[] = [
+        { item: { title: t('nav.today'), url: '/today', icon: Sun }, visible: can['view-roster'] },
         { item: { title: t('nav.roster'), url: '/roster', icon: CalendarDays }, visible: can['view-roster'] },
         { item: { title: t('nav.my_schedule'), url: '/my-schedule', icon: CalendarCheck }, visible: auth.user.role === 'staff' },
         {

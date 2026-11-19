@@ -7,7 +7,9 @@ use App\Http\Controllers\Admin\StaffingRuleController;
 use App\Http\Controllers\Admin\StaffMemberController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\MyScheduleController;
+use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\RosterController;
+use App\Http\Controllers\RosterExportController;
 use App\Http\Controllers\StaffRequestController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -18,12 +20,15 @@ Route::middleware(['auth'])->group(function () {
     // Landing route after login: sends each role to its start page.
     Route::get('dashboard', fn (Request $request) => match ($request->user()->role) {
         UserRole::Staff => redirect()->route('schedule.mine'),
+        UserRole::Doctor => redirect()->route('overview'),
         default => redirect()->route('roster.index'),
     })->name('dashboard');
 
     // Admin + doctor: full roster (doctors read-only, enforced per action from M4 on)
     Route::middleware('role:admin,doctor')->group(function () {
         Route::get('roster', [RosterController::class, 'index'])->name('roster.index');
+        Route::get('roster/export', [RosterExportController::class, 'export'])->name('roster.export');
+        Route::get('today', [OverviewController::class, 'index'])->name('overview');
     });
 
     // Staff: own schedule

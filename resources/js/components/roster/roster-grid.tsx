@@ -52,7 +52,7 @@ export function RosterGrid({ days, employees, codes, coverage, roster, canManage
 
     return (
         <EditContext.Provider value={editable}>
-            <div className="relative max-h-[calc(100vh-220px)] min-h-64 overflow-auto rounded-lg border">
+            <div data-roster-scroll className="relative max-h-[calc(100vh-220px)] min-h-64 overflow-auto rounded-lg border">
                 <table
                     className="border-separate border-spacing-0 text-xs"
                     style={{ width: NAME_W + days.length * DAY_W + METRICS.length * METRIC_W, tableLayout: 'fixed' }}

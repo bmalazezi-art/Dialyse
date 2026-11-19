@@ -27,8 +27,14 @@ class RosterController extends Controller
         $canManage = $request->user()->can('manage-roster');
         $roster = $canManage ? Roster::where(['year' => $month->year, 'month' => $month->month])->first() : null;
 
+        $data = $view->build($month->year, $month->month);
+        // Read-only users (doctors) only see published rosters.
+        if (! $canManage && ($data['roster']['status'] ?? null) !== 'published') {
+            $data = [...$data, 'roster' => null, 'employees' => [], 'coverage' => [], 'codes' => []];
+        }
+
         return Inertia::render('roster/index', [
-            ...$view->build($month->year, $month->month),
+            ...$data,
             'canManage' => $canManage,
             // rule check of the current roster (admin only)
             'problems' => $roster ? $checker->check($roster) : [],

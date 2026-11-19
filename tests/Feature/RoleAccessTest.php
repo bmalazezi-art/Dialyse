@@ -28,10 +28,10 @@ class RoleAccessTest extends TestCase
     /** @return array<string, array{string, string, int}> */
     public static function accessMatrix(): array
     {
-        $pages = ['/roster', '/my-schedule', '/requests', '/employees', '/shift-codes', '/audit-log'];
+        $pages = ['/today', '/roster', '/my-schedule', '/requests', '/employees', '/shift-codes', '/audit-log'];
         $allowed = [
-            'admin' => ['/roster', '/requests', '/employees', '/shift-codes', '/audit-log'],
-            'doctor' => ['/roster'],
+            'admin' => ['/today', '/roster', '/requests', '/employees', '/shift-codes', '/audit-log'],
+            'doctor' => ['/today', '/roster'],
             'staff' => ['/my-schedule', '/requests'],
         ];
 
@@ -60,7 +60,7 @@ class RoleAccessTest extends TestCase
     public function test_dashboard_sends_each_role_to_its_start_page(): void
     {
         $this->actingAs($this->userWithRole('admin'))->get('/dashboard')->assertRedirect('/roster');
-        $this->actingAs($this->userWithRole('doctor'))->get('/dashboard')->assertRedirect('/roster');
+        $this->actingAs($this->userWithRole('doctor'))->get('/dashboard')->assertRedirect('/today');
         $this->actingAs($this->userWithRole('staff'))->get('/dashboard')->assertRedirect('/my-schedule');
     }
 

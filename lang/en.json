@@ -248,5 +248,20 @@
     "checks.no_core": ":date · :group shift without core staff",
     "checks.rest": ":date · :employee: less than 11 h rest (:from → :to)",
     "checks.not_ege": ":date · :employee is not set up for EGE",
-    "checks.week_overload": "Week of :date · :employee: :have shifts (max :need)"
+    "checks.week_overload": "Week of :date · :employee: :have shifts (max :need)",
+    "nav.today": "Today",
+    "export.xlsx": "Excel (.xlsx)",
+    "export.pdf": "PDF",
+    "export.filename": "roster",
+    "export.marker": "note, swap, ± hours or change",
+    "export.generated": "Created :date",
+    "overview.eyebrow": "Duty overview",
+    "overview.today": "Today",
+    "overview.not_planned": "No published roster for this day.",
+    "overview.shift.early": "Early shift",
+    "overview.shift.late": "Late shift",
+    "overview.people": ":count people",
+    "overview.absent": "Absent (:count)",
+    "overview.next_days": "Next 7 days",
+    "overview.day": "Day"
 }

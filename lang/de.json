@@ -248,5 +248,20 @@
     "checks.no_core": ":date · :group ohne Stammkraft",
     "checks.rest": ":date · :employee: weniger als 11 h Ruhezeit (:from → :to)",
     "checks.not_ege": ":date · :employee ist nicht für das EGE eingetragen",
-    "checks.week_overload": "Woche ab :date · :employee: :have Dienste (max. :need)"
+    "checks.week_overload": "Woche ab :date · :employee: :have Dienste (max. :need)",
+    "nav.today": "Heute",
+    "export.xlsx": "Excel (.xlsx)",
+    "export.pdf": "PDF",
+    "export.filename": "dienstplan",
+    "export.marker": "Notiz, Tausch, ± Stunden oder Änderung",
+    "export.generated": "Erstellt :date",
+    "overview.eyebrow": "Dienstübersicht",
+    "overview.today": "Heute",
+    "overview.not_planned": "Für diesen Tag gibt es keinen veröffentlichten Dienstplan.",
+    "overview.shift.early": "Frühdienst",
+    "overview.shift.late": "Spätdienst",
+    "overview.people": ":count Personen",
+    "overview.absent": "Abwesend (:count)",
+    "overview.next_days": "Die nächsten 7 Tage",
+    "overview.day": "Tag"
 }
