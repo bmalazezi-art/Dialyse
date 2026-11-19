@@ -22,6 +22,7 @@ export interface NavItem {
     url: string;
     icon?: LucideIcon | null;
     isActive?: boolean;
+    badge?: number | null;
 }
 
 export interface SharedData {
@@ -31,6 +32,7 @@ export interface SharedData {
     locale: 'en' | 'de';
     translations: Record<string, string>;
     flash: { success: string | null };
+    openRequests: number | null;
     [key: string]: unknown;
 }
 

@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\RequestStatus;
+use App\Models\StaffRequest;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -49,6 +51,9 @@ class HandleInertiaRequests extends Middleware
                     'view-roster', 'manage-roster', 'manage-master-data', 'decide-requests', 'submit-requests',
                 ])->mapWithKeys(fn ($ability) => [$ability => Gate::allows($ability)])->all() : [],
             ],
+            'openRequests' => fn () => $request->user()?->can('decide-requests')
+                ? StaffRequest::where('status', RequestStatus::Open)->count()
+                : null,
             'flash' => fn () => ['success' => $request->session()->get('success')],
             'locale' => app()->getLocale(),
             'translations' => fn () => $this->translations(app()->getLocale()),

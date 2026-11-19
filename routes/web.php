@@ -6,10 +6,11 @@ use App\Http\Controllers\Admin\ShiftCodeController;
 use App\Http\Controllers\Admin\StaffingRuleController;
 use App\Http\Controllers\Admin\StaffMemberController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\MyScheduleController;
 use App\Http\Controllers\RosterController;
+use App\Http\Controllers\StaffRequestController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
 Route::get('/', fn () => redirect()->route('dashboard'))->name('home');
 
@@ -27,12 +28,14 @@ Route::middleware(['auth'])->group(function () {
 
     // Staff: own schedule
     Route::middleware('role:staff')->group(function () {
-        Route::get('my-schedule', fn () => Inertia::render('schedule/mine'))->name('schedule.mine');
+        Route::get('my-schedule', [MyScheduleController::class, 'index'])->name('schedule.mine');
+        Route::post('requests', [StaffRequestController::class, 'store'])->name('requests.store');
+        Route::delete('requests/{staffRequest}', [StaffRequestController::class, 'destroy'])->name('requests.destroy');
     });
 
     // Requests: admin sees the inbox, staff sees their own
     Route::middleware('role:admin,staff')->group(function () {
-        Route::get('requests', fn () => Inertia::render('requests/index'))->name('requests.index');
+        Route::get('requests', [StaffRequestController::class, 'index'])->name('requests.index');
     });
 
     // Admin only: master data + audit log
@@ -55,6 +58,9 @@ Route::middleware(['auth'])->group(function () {
         Route::post('roster', [RosterController::class, 'store'])->name('roster.store');
         Route::put('roster/{roster}/cell', [RosterController::class, 'updateCell'])->name('roster.cell');
         Route::post('roster/{roster}/swap', [RosterController::class, 'swap'])->name('roster.swap');
+        Route::post('requests/{staffRequest}/approve', [StaffRequestController::class, 'approve'])->name('requests.approve');
+        Route::post('requests/{staffRequest}/reject', [StaffRequestController::class, 'reject'])->name('requests.reject');
+
         Route::post('roster/{roster}/publish', [RosterController::class, 'publish'])->name('roster.publish');
     });
 });

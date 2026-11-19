@@ -1,0 +1,135 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\RequestStatus;
+use App\Enums\ShiftGroup;
+use App\Http\Requests\StoreStaffRequestRequest;
+use App\Models\AuditLog;
+use App\Models\Employee;
+use App\Models\ShiftCode;
+use App\Models\StaffRequest;
+use App\Services\Requests\RequestService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class StaffRequestController extends Controller
+{
+    public function __construct(private RequestService $service) {}
+
+    /** Admin: inbox of everyone's requests. Staff: own requests + form. */
+    public function index(Request $request): Response
+    {
+        $user = $request->user();
+
+        if ($user->can('decide-requests')) {
+            $status = $request->query('status') === 'decided' ? 'decided' : 'open';
+            $requests = StaffRequest::with(['employee', 'shiftCode', 'swapWith', 'decider'])
+                ->when($status === 'open', fn ($q) => $q->where('status', RequestStatus::Open)->orderBy('start_date'))
+                ->when($status === 'decided', fn ($q) => $q->where('status', '!=', RequestStatus::Open)->latest('decided_at')->limit(100))
+                ->get();
+
+            return Inertia::render('requests/index', [
+                'mode' => 'admin',
+                'status' => $status,
+                'counts' => ['open' => StaffRequest::where('status', RequestStatus::Open)->count()],
+                'requests' => $requests->map(fn (StaffRequest $r) => [
+                    ...$this->present($r),
+                    'warnings' => $r->status === RequestStatus::Open ? $this->service->warnings($r) : [],
+                ]),
+            ]);
+        }
+
+        $employee = $user->employee;
+
+        return Inertia::render('requests/index', [
+            'mode' => 'staff',
+            'requests' => StaffRequest::with(['employee', 'shiftCode', 'swapWith', 'decider'])
+                ->where('employee_id', $employee->id)->latest()->get()->map(fn ($r) => $this->present($r)),
+            ...self::formOptions($employee),
+        ]);
+    }
+
+    public function store(StoreStaffRequestRequest $request): RedirectResponse
+    {
+        $staffRequest = $request->user()->employee->requests()->create([
+            ...$request->validated(),
+            'status' => RequestStatus::Open,
+        ]);
+
+        AuditLog::create([
+            'user_id' => $request->user()->id,
+            'action' => 'StaffRequest.created',
+            'auditable_type' => $staffRequest->getMorphClass(),
+            'auditable_id' => $staffRequest->id,
+            'description' => sprintf('%s request %s–%s submitted', ucfirst(str_replace('_', ' ', $staffRequest->type->value)),
+                $staffRequest->start_date->toDateString(), $staffRequest->end_date->toDateString()),
+        ]);
+
+        return back()->with('success', __('flash.request_sent'));
+    }
+
+    /** Staff withdraws an own, still open request. */
+    public function destroy(Request $request, StaffRequest $staffRequest): RedirectResponse
+    {
+        abort_unless($staffRequest->employee_id === $request->user()->employee?->id, 403);
+        abort_unless($staffRequest->status === RequestStatus::Open, 422);
+
+        $staffRequest->delete();
+
+        return back()->with('success', __('flash.request_withdrawn'));
+    }
+
+    public function approve(Request $request, StaffRequest $staffRequest): RedirectResponse
+    {
+        $comment = $request->validate(['comment' => ['nullable', 'string', 'max:500']])['comment'] ?? null;
+        abort_unless($staffRequest->status === RequestStatus::Open, 422);
+
+        $this->service->approve($staffRequest, $request->user(), $comment);
+
+        return back()->with('success', __('flash.request_approved'));
+    }
+
+    public function reject(Request $request, StaffRequest $staffRequest): RedirectResponse
+    {
+        $comment = $request->validate(['comment' => ['nullable', 'string', 'max:500']])['comment'] ?? null;
+        abort_unless($staffRequest->status === RequestStatus::Open, 422);
+
+        $this->service->reject($staffRequest, $request->user(), $comment);
+
+        return back()->with('success', __('flash.request_rejected'));
+    }
+
+    /** Options for the "new request" dialog (also used on My schedule). */
+    public static function formOptions(Employee $employee): array
+    {
+        return [
+            'shiftOptions' => ShiftCode::where('active', true)->whereIn('group', [ShiftGroup::Early, ShiftGroup::Late])->orderBy('sort')
+                ->get(['id', 'code', 'label', 'color']),
+            'colleagues' => Employee::active()->where('id', '!=', $employee->id)->orderBy('first_name')->get()
+                ->map(fn (Employee $e) => ['id' => $e->id, 'name' => "{$e->first_name} {$e->last_name}"]),
+        ];
+    }
+
+    private function present(StaffRequest $r): array
+    {
+        return [
+            'id' => $r->id,
+            'employee' => ['id' => $r->employee->id, 'name' => "{$r->employee->first_name} {$r->employee->last_name}"],
+            'type' => $r->type->value,
+            'start_date' => $r->start_date->toDateString(),
+            'end_date' => $r->end_date->toDateString(),
+            'vacation_days' => $r->type->value === 'vacation' ? $this->service->vacationDays($r) : null,
+            'shift_code' => $r->shiftCode?->only(['code', 'label', 'color']),
+            'swap_with' => $r->swapWith ? "{$r->swapWith->first_name} {$r->swapWith->last_name}" : null,
+            'message' => $r->message,
+            'status' => $r->status->value,
+            'admin_comment' => $r->admin_comment,
+            'decided_by' => $r->decider?->name,
+            'decided_at' => $r->decided_at?->toIso8601String(),
+            'created_at' => $r->created_at->toIso8601String(),
+        ];
+    }
+}

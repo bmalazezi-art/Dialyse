@@ -8,7 +8,7 @@ import { CalendarCheck, CalendarDays, History, Inbox, Tags, Users } from 'lucide
  * the backend still enforces access, this only hides what the user cannot open.
  */
 export function useNavItems(): NavItem[] {
-    const { auth } = usePage<SharedData>().props;
+    const { auth, openRequests } = usePage<SharedData>().props;
     const { t } = useTranslation();
     const can = auth.can;
 
@@ -16,7 +16,7 @@ export function useNavItems(): NavItem[] {
         { item: { title: t('nav.roster'), url: '/roster', icon: CalendarDays }, visible: can['view-roster'] },
         { item: { title: t('nav.my_schedule'), url: '/my-schedule', icon: CalendarCheck }, visible: auth.user.role === 'staff' },
         {
-            item: { title: can['decide-requests'] ? t('nav.requests') : t('nav.my_requests'), url: '/requests', icon: Inbox },
+            item: { title: can['decide-requests'] ? t('nav.requests') : t('nav.my_requests'), url: '/requests', icon: Inbox, badge: openRequests },
             visible: can['decide-requests'] || can['submit-requests'],
         },
         { item: { title: t('nav.employees'), url: '/employees', icon: Users }, visible: can['manage-master-data'] },

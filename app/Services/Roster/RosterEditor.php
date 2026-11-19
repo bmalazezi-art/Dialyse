@@ -12,6 +12,7 @@ use App\Models\RosterEntry;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * All write operations on a roster. Every change is written to the audit log;
@@ -23,8 +24,10 @@ class RosterEditor
 
     /**
      * Create, change or clear (shift_code_id = null) one cell.
+     * Keys missing from $data keep their current value (or the default for a new cell).
+     * Changing the code of a locked cell unlocks it unless 'locked' is passed explicitly.
      *
-     * @param  array{shift_code_id: ?int, location_id?: ?int, extra_hours?: float|int|string|null, extra_reason?: ?string, note?: ?string}  $data
+     * @param  array{shift_code_id: ?int, location_id?: ?int, extra_hours?: float|int|string|null, extra_reason?: ?string, note?: ?string, locked?: bool}  $data
      */
     public function updateCell(Roster $roster, Employee $employee, CarbonImmutable $date, array $data, User $user): ?RosterEntry
     {
@@ -49,18 +52,27 @@ class RosterEditor
             }
 
             $entry ??= new RosterEntry(['roster_id' => $roster->id, 'employee_id' => $employee->id, 'date' => $date]);
+            $has = fn (string $key) => array_key_exists($key, $data);
+            $extra = $has('extra_hours') ? (float) ($data['extra_hours'] ?? 0) : (float) ($entry->extra_hours ?? 0);
+
             $entry->fill([
                 'shift_code_id' => $data['shift_code_id'],
                 'location_id' => $locationId,
-                'extra_hours' => (float) ($data['extra_hours'] ?? 0),
-                'extra_reason' => ($data['extra_hours'] ?? 0) != 0 ? ($data['extra_reason'] ?? null) : null,
-                'note' => $data['note'] ?? null,
+                'extra_hours' => $extra,
+                'extra_reason' => $extra != 0 ? ($has('extra_reason') ? $data['extra_reason'] : $entry->extra_reason) : null,
+                'note' => $has('note') ? $data['note'] : $entry->note,
                 'updated_by' => $user->id,
             ]);
 
-            // A changed code ends an earlier swap marker.
+            // A changed code ends an earlier swap marker and – unless set explicitly – a request lock.
             if ($entry->exists && $entry->isDirty('shift_code_id')) {
                 $entry->swapped_with_employee_id = null;
+                if (! $has('locked')) {
+                    $entry->locked = false;
+                }
+            }
+            if ($has('locked')) {
+                $entry->locked = (bool) $data['locked'];
             }
 
             if (! $entry->isDirty()) {
@@ -80,12 +92,14 @@ class RosterEditor
     }
 
     /** Exchange the cells of two employees on the same day. */
-    public function swap(Roster $roster, CarbonImmutable $date, Employee $a, Employee $b, User $user): void
+    public function swap(Roster $roster, CarbonImmutable $date, Employee $a, Employee $b, User $user, bool $lock = false): void
     {
-        DB::transaction(function () use ($roster, $date, $a, $b, $user) {
+        DB::transaction(function () use ($roster, $date, $a, $b, $user, $lock) {
             $entryA = $this->entryFor($a, $date);
             $entryB = $this->entryFor($b, $date);
-            abort_if(! $entryA || ! $entryB, 422, __('errors.swap_needs_two_entries'));
+            if (! $entryA || ! $entryB) {
+                throw ValidationException::withMessages(['swap' => __('errors.swap_needs_two_entries')]);
+            }
 
             $before = ['a' => $this->snapshot($entryA), 'b' => $this->snapshot($entryB)];
 
@@ -94,6 +108,9 @@ class RosterEditor
             $entryB->fill(['shift_code_id' => $codeA, 'location_id' => $locA, 'swapped_with_employee_id' => $a->id, 'updated_by' => $user->id]);
 
             foreach ([$entryA, $entryB] as $entry) {
+                if ($lock) {
+                    $entry->locked = true;
+                }
                 if ($roster->isPublished()) {
                     $entry->changed_after_publish = true;
                 }
