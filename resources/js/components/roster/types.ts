@@ -41,11 +41,12 @@ export interface RosterEmployee {
     role: 'nurse' | 'trainee';
     employment_pct: number;
     is_core: boolean;
-    actual: number;
-    target: number;
-    balance_prev: number;
-    balance_new: number;
-    vacation_left: number;
+    // null for read-only viewers (balances are not shared with them)
+    actual: number | null;
+    target: number | null;
+    balance_prev: number | null;
+    balance_new: number | null;
+    vacation_left: number | null;
     /** One slot per day of the month (index 0 = day 1). */
     entries: (RosterCell | null)[];
 }
@@ -72,5 +73,6 @@ export interface RosterPageProps {
     coverage: DayCoverage[];
     canManage: boolean;
     locations: RosterLocation[];
+    showBalances: boolean;
     problems: import('./checks-panel').Problem[];
 }

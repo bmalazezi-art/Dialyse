@@ -118,7 +118,7 @@ class ExportAndOverviewTest extends TestCase
             ->where('shifts.0.people.0.name', 'Anna Keller') // main unit before EGE
             ->where('shifts.0.people.1.location', 'EGE')
             ->where('shifts.1.people.0.name', 'Daniel Koch')
-            ->where('absent', fn ($absent) => collect($absent)->pluck('code')->sort()->values()->all() === ['B', 'K'])
+            ->where('absent', fn ($absent) => collect($absent)->pluck('code')->sort()->values()->all() === ['AB', 'B']) // sick is confidential
             ->has('week', 7)
             ->where('week.1.late.0.short', 'Anna K.'));
 

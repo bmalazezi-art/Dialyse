@@ -24,7 +24,10 @@ class RosterExportController extends Controller
 
         abort_if($data['roster'] === null, 404);
         // Read-only users only get published rosters.
-        abort_if(! $request->user()->can('manage-roster') && $data['roster']['status'] !== 'published', 404);
+        if (! $request->user()->can('manage-roster')) {
+            abort_if($data['roster']['status'] !== 'published', 404);
+            $data = $view->redactForReadOnly($data);
+        }
 
         $monthLabel = $month->locale(app()->getLocale())->isoFormat('MMMM YYYY');
         $title = __('app.name').' · '.$monthLabel;

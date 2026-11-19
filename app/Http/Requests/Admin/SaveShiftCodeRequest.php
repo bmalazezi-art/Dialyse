@@ -30,6 +30,7 @@ class SaveShiftCodeRequest extends FormRequest
             'hours' => ['required', 'numeric', 'min:0', 'max:24'],
             'counts_as_work' => ['boolean'],
             'is_vacation' => ['boolean'],
+            'confidential' => ['boolean'],
             'active' => ['boolean'],
         ];
     }

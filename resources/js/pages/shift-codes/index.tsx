@@ -26,6 +26,7 @@ interface ShiftCode {
     hours: number;
     counts_as_work: boolean;
     is_vacation: boolean;
+    confidential: boolean;
     active: boolean;
     in_use: boolean;
 }
@@ -182,6 +183,7 @@ type CodeForm = {
     hours: number | string;
     counts_as_work: boolean;
     is_vacation: boolean;
+    confidential: boolean;
     active: boolean;
 };
 
@@ -197,6 +199,7 @@ function CodeDialog({ code, onClose }: { code: ShiftCode | null; onClose: () => 
         hours: code?.hours ?? 8,
         counts_as_work: code?.counts_as_work ?? true,
         is_vacation: code?.is_vacation ?? false,
+        confidential: code?.confidential ?? false,
         active: code?.active ?? true,
     });
 
@@ -268,6 +271,10 @@ function CodeDialog({ code, onClose }: { code: ShiftCode | null; onClose: () => 
                         <label className="flex items-center gap-2 text-sm">
                             <Checkbox checked={data.is_vacation} onCheckedChange={(v) => setData('is_vacation', v === true)} />
                             {t('codes.field.is_vacation')}
+                        </label>
+                        <label className="flex items-center gap-2 text-sm">
+                            <Checkbox checked={data.confidential} onCheckedChange={(v) => setData('confidential', v === true)} />
+                            {t('codes.field.confidential')}
                         </label>
                         <label className="flex items-center gap-2 text-sm">
                             <Checkbox checked={data.active} onCheckedChange={(v) => setData('active', v === true)} />

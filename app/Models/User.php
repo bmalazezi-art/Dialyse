@@ -26,6 +26,8 @@ class User extends Authenticatable
         'password',
         'role',
         'locale',
+        'invited_at',
+        'activated_at',
     ];
 
     /**
@@ -49,6 +51,8 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
+            'invited_at' => 'datetime',
+            'activated_at' => 'datetime',
         ];
     }
 

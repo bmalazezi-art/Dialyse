@@ -36,6 +36,7 @@ class ShiftCodeController extends Controller
                 'hours' => (float) $code->hours,
                 'counts_as_work' => $code->counts_as_work,
                 'is_vacation' => $code->is_vacation,
+                'confidential' => $code->confidential,
                 'active' => $code->active,
                 'in_use' => $this->inUse($code),
             ]),

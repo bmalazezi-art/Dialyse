@@ -48,6 +48,7 @@ class RosterMonthView
             'employees' => [],
             'coverage' => [],
             'codes' => [],
+            'showBalances' => true,
         ];
 
         if (! $roster) {
@@ -88,6 +89,55 @@ class RosterMonthView
             ])->values(),
             'coverage' => $this->coverage($entries, $days),
         ];
+    }
+
+    /**
+     * Privacy for read-only viewers (doctors): confidential codes (e.g. sick) become a neutral "absent",
+     * cell notes / hour reasons are removed and personal balances are not sent at all.
+     */
+    public function redactForReadOnly(array $view): array
+    {
+        $view['showBalances'] = false;
+        if ($view['roster'] === null) {
+            return $view;
+        }
+
+        $confidential = ShiftCode::where('confidential', true)->pluck('id')->flip();
+        $masked = false;
+
+        $view['employees'] = collect($view['employees'])->map(function (array $employee) use ($confidential, &$masked) {
+            foreach (['actual', 'target', 'balance_prev', 'balance_new', 'vacation_left'] as $metric) {
+                $employee[$metric] = null;
+            }
+            $employee['entries'] = array_map(function (?array $cell) use ($confidential, &$masked) {
+                if ($cell === null) {
+                    return null;
+                }
+                if (isset($confidential[$cell['code_id']])) {
+                    $cell['code_id'] = self::MASKED_CODE_ID;
+                    $masked = true;
+                }
+
+                return [...$cell, 'note' => null, 'extra_reason' => null, 'extra_hours' => 0.0];
+            }, $employee['entries']);
+
+            return $employee;
+        })->values();
+
+        $view['codes'] = collect($view['codes'])->reject(fn ($c) => isset($confidential[$c['id']]))->values();
+        if ($masked) {
+            $view['codes']->push(self::maskedCode());
+        }
+
+        return $view;
+    }
+
+    public const MASKED_CODE_ID = 0;
+
+    /** @return array{id: int, code: string, label: string, color: string, group: string, active: bool} */
+    public static function maskedCode(): array
+    {
+        return ['id' => self::MASKED_CODE_ID, 'code' => 'AB', 'label' => __('roster.masked'), 'color' => '#9CA3AF', 'group' => 'absence', 'active' => true];
     }
 
     private function entriesFor(Collection $entries, array $days): array

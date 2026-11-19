@@ -44,7 +44,9 @@ function dayTone(day: RosterDay) {
     return '';
 }
 
-export function RosterGrid({ days, employees, codes, coverage, roster, canManage, locations }: RosterPageProps) {
+export function RosterGrid({ days, employees, codes, coverage, roster, canManage, locations, showBalances }: RosterPageProps) {
+    // balances (IST/SOLL/Saldo) are personal data – not sent to doctors
+    const metrics = showBalances ? METRICS : [];
     const { t } = useTranslation();
     const codeById = new Map(codes.map((c) => [c.id, c]));
     const [open, setOpen] = useState<OpenCell>(null);
@@ -55,14 +57,14 @@ export function RosterGrid({ days, employees, codes, coverage, roster, canManage
             <div data-roster-scroll className="relative max-h-[calc(100vh-220px)] min-h-64 overflow-auto rounded-lg border">
                 <table
                     className="border-separate border-spacing-0 text-xs"
-                    style={{ width: NAME_W + days.length * DAY_W + METRICS.length * METRIC_W, tableLayout: 'fixed' }}
+                    style={{ width: NAME_W + days.length * DAY_W + metrics.length * METRIC_W, tableLayout: 'fixed' }}
                 >
                     <colgroup>
                         <col style={{ width: NAME_W }} />
                         {days.map((d) => (
                             <col key={d.date} style={{ width: DAY_W }} />
                         ))}
-                        {METRICS.map((m) => (
+                        {metrics.map((m) => (
                             <col key={m} style={{ width: METRIC_W }} />
                         ))}
                     </colgroup>
@@ -77,7 +79,7 @@ export function RosterGrid({ days, employees, codes, coverage, roster, canManage
                                     <HeaderDay day={d} />
                                 </th>
                             ))}
-                            {METRICS.map((m, i) => (
+                            {metrics.map((m, i) => (
                                 <th
                                     key={m}
                                     className={cn(
@@ -94,7 +96,7 @@ export function RosterGrid({ days, employees, codes, coverage, roster, canManage
 
                     <tbody>
                         {employees.map((employee) => (
-                            <EmployeeRow key={employee.id} employee={employee} days={days} codeById={codeById} />
+                            <EmployeeRow key={employee.id} employee={employee} days={days} codeById={codeById} metrics={metrics} />
                         ))}
                     </tbody>
 
@@ -109,7 +111,7 @@ export function RosterGrid({ days, employees, codes, coverage, roster, canManage
                                     <CoverageCell coverage={coverage[i]} day={d} />
                                 </td>
                             ))}
-                            {METRICS.map((m, i) => (
+                            {metrics.map((m, i) => (
                                 <td
                                     key={m}
                                     className={cn('bg-muted sticky z-30 border-t', i === 0 && 'border-l')}
@@ -143,27 +145,40 @@ function HeaderDay({ day }: { day: RosterDay }) {
     );
 }
 
-function EmployeeRow({ employee, days, codeById }: { employee: RosterEmployee; days: RosterDay[]; codeById: Map<number, RosterCode> }) {
+function EmployeeRow({
+    employee,
+    days,
+    codeById,
+    metrics,
+}: {
+    employee: RosterEmployee;
+    days: RosterDay[];
+    codeById: Map<number, RosterCode>;
+    metrics: readonly (typeof METRICS)[number][];
+}) {
     const { t, formatNumber } = useTranslation();
     const signed = (v: number) => `${v > 0 ? '+' : ''}${formatNumber(v, 2)}`;
 
-    const metricValues: Record<(typeof METRICS)[number], React.ReactNode> = {
-        actual: formatNumber(employee.actual, 2),
-        target: formatNumber(employee.target, 2),
-        balance_prev: signed(employee.balance_prev),
-        balance_new: (
-            <span
-                className={cn(
-                    'font-semibold',
-                    employee.balance_new > 0 && 'text-balance-positive',
-                    employee.balance_new < 0 && 'text-balance-negative',
-                )}
-            >
-                {signed(employee.balance_new)}
-            </span>
-        ),
-        vacation_left: `${formatNumber(employee.vacation_left)} ${t('roster.days_short')}`,
-    };
+    const metricValues: Record<(typeof METRICS)[number], React.ReactNode> =
+        metrics.length === 0
+            ? ({} as Record<(typeof METRICS)[number], React.ReactNode>)
+            : {
+                  actual: formatNumber(employee.actual ?? 0, 2),
+                  target: formatNumber(employee.target ?? 0, 2),
+                  balance_prev: signed(employee.balance_prev ?? 0),
+                  balance_new: (
+                      <span
+                          className={cn(
+                              'font-semibold',
+                              (employee.balance_new ?? 0) > 0 && 'text-balance-positive',
+                              (employee.balance_new ?? 0) < 0 && 'text-balance-negative',
+                          )}
+                      >
+                          {signed(employee.balance_new ?? 0)}
+                      </span>
+                  ),
+                  vacation_left: `${formatNumber(employee.vacation_left ?? 0)} ${t('roster.days_short')}`,
+              };
 
     return (
         <tr className="group">
@@ -183,7 +198,7 @@ function EmployeeRow({ employee, days, codeById }: { employee: RosterEmployee; d
                     >
                         {t(`employee.${employee.role}`)}
                     </span>
-                    {employee.employment_pct}% · {formatNumber(employee.target, 2)} h
+                    {employee.employment_pct}%{employee.target !== null && ` · ${formatNumber(employee.target, 2)} h`}
                 </div>
             </th>
             {days.map((day, i) => (
@@ -197,7 +212,7 @@ function EmployeeRow({ employee, days, codeById }: { employee: RosterEmployee; d
                     />
                 </td>
             ))}
-            {METRICS.map((m, i) => (
+            {metrics.map((m, i) => (
                 <td
                     key={m}
                     className={cn('bg-background group-hover:bg-muted sticky z-10 border-b px-1.5 text-right tabular-nums', i === 0 && 'border-l')}

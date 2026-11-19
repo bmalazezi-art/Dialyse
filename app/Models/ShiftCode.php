@@ -9,7 +9,7 @@ class ShiftCode extends Model
 {
     protected $fillable = [
         'code', 'label', 'color', 'group', 'starts_at', 'ends_at',
-        'hours', 'counts_as_work', 'is_vacation', 'active', 'sort',
+        'hours', 'counts_as_work', 'is_vacation', 'confidential', 'active', 'sort',
     ];
 
     protected function casts(): array
@@ -19,6 +19,7 @@ class ShiftCode extends Model
             'hours' => 'decimal:2',
             'counts_as_work' => 'boolean',
             'is_vacation' => 'boolean',
+            'confidential' => 'boolean',
             'active' => 'boolean',
         ];
     }

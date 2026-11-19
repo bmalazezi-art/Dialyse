@@ -7,6 +7,7 @@ use App\Enums\ShiftGroup;
 use App\Models\Holiday;
 use App\Models\RosterEntry;
 use App\Models\ShiftCode;
+use App\Services\Roster\RosterMonthView;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -26,6 +27,7 @@ class OverviewController extends Controller
             ? CarbonImmutable::parse($value)
             : CarbonImmutable::today();
         $publishedOnly = ! $request->user()->can('manage-roster');
+        $masked = RosterMonthView::maskedCode();
 
         $until = $date->addDays(6);
         $entries = RosterEntry::with(['shiftCode', 'employee', 'location', 'roster'])
@@ -52,7 +54,10 @@ class OverviewController extends Controller
             ]),
             'absent' => $today
                 ->filter(fn ($e) => in_array($e->shiftCode->group, [ShiftGroup::Absence, ShiftGroup::Training], true))
-                ->map(fn ($e) => ['name' => $this->name($e), 'code' => $e->shiftCode->code, 'label' => $e->shiftCode->label, 'color' => $e->shiftCode->color])
+                // doctors never see the reason of a confidential absence (e.g. sick)
+                ->map(fn ($e) => $publishedOnly && $e->shiftCode->confidential
+                    ? ['name' => $this->name($e), 'code' => $masked['code'], 'label' => $masked['label'], 'color' => $masked['color']]
+                    : ['name' => $this->name($e), 'code' => $e->shiftCode->code, 'label' => $e->shiftCode->label, 'color' => $e->shiftCode->color])
                 ->values(),
             'week' => collect(range(0, 6))->map(function ($offset) use ($date, $entries, $holidays) {
                 $day = $date->addDays($offset);

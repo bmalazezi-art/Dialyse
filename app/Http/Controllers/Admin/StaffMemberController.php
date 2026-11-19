@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveStaffMemberRequest;
 use App\Models\Employee;
 use App\Models\User;
+use App\Services\Accounts\Invitations;
 use App\Support\Audit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,13 +33,17 @@ class StaffMemberController extends Controller
         ]);
     }
 
-    public function store(SaveStaffMemberRequest $request): RedirectResponse
+    public function store(SaveStaffMemberRequest $request, Invitations $invitations): RedirectResponse
     {
-        DB::transaction(function () use ($request) {
+        $invite = $request->boolean('send_invite');
+
+        $user = DB::transaction(function () use ($request, $invite) {
             $user = User::create([
                 ...$this->userAttributes($request),
-                'password' => $request->validated('password'),
+                // with an invitation the person sets the password; until then nobody knows this one
+                'password' => $invite ? Str::password(40) : $request->validated('password'),
                 'email_verified_at' => now(),
+                'locale' => 'de',
             ]);
             Audit::created($user, "Account {$user->name} created");
 
@@ -48,9 +54,25 @@ class StaffMemberController extends Controller
                 ]);
                 Audit::created($employee, "{$user->name} added to roster");
             }
+
+            return $user;
         });
 
+        if ($invite) {
+            $invitations->send($user);
+
+            return back()->with('success', __('flash.invited', ['email' => $user->email]));
+        }
+
         return back()->with('success', __('flash.saved'));
+    }
+
+    /** (Re)send the invitation – also the way to help someone who forgot their password. */
+    public function invite(User $user, Invitations $invitations): RedirectResponse
+    {
+        $invitations->send($user);
+
+        return back()->with('success', __('flash.invited', ['email' => $user->email]));
     }
 
     public function update(SaveStaffMemberRequest $request, User $user): RedirectResponse
@@ -113,6 +135,9 @@ class StaffMemberController extends Controller
             'last_name' => $last,
             'email' => $user->email,
             'access_role' => $user->role->value,
+            // active = chose own password; invited = link sent, not used yet; password = set by the admin
+            'account_status' => $user->activated_at ? 'active' : ($user->invited_at ? 'invited' : 'password'),
+            'invited_at' => $user->invited_at?->toIso8601String(),
             'in_roster' => $employee !== null,
             'role' => $employee?->role->value,
             'employment_pct' => $employee?->employment_pct,

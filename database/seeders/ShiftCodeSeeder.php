@@ -38,6 +38,7 @@ class ShiftCodeSeeder extends Seeder
                 'hours' => $hours,
                 'counts_as_work' => $countsAsWork,
                 'is_vacation' => $code === 'U',
+                'confidential' => $code === 'K',
                 'sort' => $i,
             ]);
         }

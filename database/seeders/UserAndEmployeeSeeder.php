@@ -20,10 +20,10 @@ class UserAndEmployeeSeeder extends Seeder
         $password = Hash::make('password');
 
         User::updateOrCreate(['email' => 'admin@dialyse.test'], [
-            'name' => 'Petra Lang', 'role' => UserRole::Admin, 'password' => $password, 'email_verified_at' => now(),
+            'name' => 'Petra Lang', 'role' => UserRole::Admin, 'password' => $password, 'email_verified_at' => now(), 'activated_at' => now(),
         ]);
         User::updateOrCreate(['email' => 'doctor@dialyse.test'], [
-            'name' => 'Dr. Martin Roth', 'role' => UserRole::Doctor, 'password' => $password, 'email_verified_at' => now(),
+            'name' => 'Dr. Martin Roth', 'role' => UserRole::Doctor, 'password' => $password, 'email_verified_at' => now(), 'activated_at' => now(),
         ]);
 
         // [first, last, role, employment %, core, can work EGE]
@@ -46,7 +46,7 @@ class UserAndEmployeeSeeder extends Seeder
             $email = Str::slug("$first $last", '.').'@dialyse.test';
 
             $user = User::updateOrCreate(['email' => $email], [
-                'name' => "$first $last", 'role' => UserRole::Staff, 'password' => $password, 'email_verified_at' => now(),
+                'name' => "$first $last", 'role' => UserRole::Staff, 'password' => $password, 'email_verified_at' => now(), 'activated_at' => now(),
             ]);
 
             Employee::updateOrCreate(['user_id' => $user->id], [

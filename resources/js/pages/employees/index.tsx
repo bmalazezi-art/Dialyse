@@ -7,8 +7,8 @@ import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { Head, useForm } from '@inertiajs/react';
-import { Pencil, Plus, Search, Star } from 'lucide-react';
+import { Head, router, useForm } from '@inertiajs/react';
+import { Mail, Pencil, Plus, Search, Star } from 'lucide-react';
 import { type FormEvent, useMemo, useState } from 'react';
 
 type AccessRole = 'admin' | 'doctor' | 'staff';
@@ -20,6 +20,8 @@ interface Member {
     last_name: string;
     email: string;
     access_role: AccessRole;
+    account_status: 'active' | 'invited' | 'password';
+    invited_at: string | null;
     in_roster: boolean;
     role: EmployeeRole | null;
     employment_pct: number | null;
@@ -41,6 +43,7 @@ type MemberForm = {
     email: string;
     access_role: AccessRole;
     password: string;
+    send_invite: boolean;
     in_roster: boolean;
     role: EmployeeRole;
     employment_pct: number | string;
@@ -57,6 +60,7 @@ const emptyForm: MemberForm = {
     email: '',
     access_role: 'staff',
     password: '',
+    send_invite: true,
     in_roster: true,
     role: 'nurse',
     employment_pct: 100,
@@ -199,8 +203,25 @@ export default function EmployeesIndex({ members, fullTimeWeeklyHours }: Props) 
                                         <span className={cn('rounded px-1.5 py-0.5 text-xs font-medium', accessTone[m.access_role])}>
                                             {t(`role.${m.access_role}`)}
                                         </span>
+                                        {m.account_status === 'invited' && (
+                                            <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                                                {t('employees.status.invited')}
+                                            </span>
+                                        )}
                                     </td>
-                                    <td className="px-3 py-2 text-right">
+                                    <td className="px-3 py-2 text-right whitespace-nowrap">
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() =>
+                                                confirm(t('employees.confirm_invite', { email: m.email })) &&
+                                                router.post(route('employees.invite', m.id), {}, { preserveScroll: true })
+                                            }
+                                            title={m.account_status === 'active' ? t('employees.send_reset') : t('employees.send_invite')}
+                                            aria-label={m.account_status === 'active' ? t('employees.send_reset') : t('employees.send_invite')}
+                                        >
+                                            <Mail />
+                                        </Button>
                                         <Button variant="ghost" size="sm" onClick={() => setEditing(m)} aria-label={t('common.edit')}>
                                             <Pencil />
                                         </Button>
@@ -291,22 +312,35 @@ function MemberDialog({ member, onClose }: { member: Member | null; onClose: () 
                                 ))}
                             </NativeSelect>
                         </FormField>
-                        <FormField
-                            id="password"
-                            label={t('employees.field.password')}
-                            error={errors.password}
-                            hint={member ? t('employees.password_keep') : undefined}
-                            className="sm:col-span-2"
-                        >
-                            <Input
+                        {!member && (
+                            <div className="sm:col-span-2">
+                                <CheckRow
+                                    id="send_invite"
+                                    checked={data.send_invite}
+                                    onChange={(v) => setData('send_invite', v)}
+                                    label={t('employees.field.send_invite')}
+                                    hint={t('employees.send_invite_hint')}
+                                />
+                            </div>
+                        )}
+                        {(member || !data.send_invite) && (
+                            <FormField
                                 id="password"
-                                type="password"
-                                autoComplete="new-password"
-                                value={data.password}
-                                onChange={(e) => setData('password', e.target.value)}
-                                required={!member}
-                            />
-                        </FormField>
+                                label={member ? t('employees.field.new_password') : t('employees.field.password')}
+                                error={errors.password}
+                                hint={member ? t('employees.password_keep') : undefined}
+                                className="sm:col-span-2"
+                            >
+                                <Input
+                                    id="password"
+                                    type="password"
+                                    autoComplete="new-password"
+                                    value={data.password}
+                                    onChange={(e) => setData('password', e.target.value)}
+                                    required={!member}
+                                />
+                            </FormField>
+                        )}
                     </div>
 
                     <label className="flex items-center gap-2 text-sm font-medium">

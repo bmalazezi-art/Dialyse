@@ -23,10 +23,10 @@ class StaffSeeder extends Seeder
         $password = Hash::make('password');
 
         User::updateOrCreate(['email' => 'admin@dialyse.test'], [
-            'name' => 'Stationsleitung', 'role' => UserRole::Admin, 'locale' => 'de', 'password' => $password, 'email_verified_at' => now(),
+            'name' => 'Stationsleitung', 'role' => UserRole::Admin, 'locale' => 'de', 'password' => $password, 'email_verified_at' => now(), 'activated_at' => now(),
         ]);
         User::updateOrCreate(['email' => 'doctor@dialyse.test'], [
-            'name' => 'Arzt Demo', 'role' => UserRole::Doctor, 'locale' => 'de', 'password' => $password, 'email_verified_at' => now(),
+            'name' => 'Arzt Demo', 'role' => UserRole::Doctor, 'locale' => 'de', 'password' => $password, 'email_verified_at' => now(), 'activated_at' => now(),
         ]);
 
         // [first, last, role, employment %, core, can work EGE]
@@ -52,7 +52,7 @@ class StaffSeeder extends Seeder
 
         foreach ($staff as $i => [$first, $last, $role, $pct, $core, $ege]) {
             $user = User::updateOrCreate(['email' => Str::slug("$first $last", '.').'@dialyse.test'], [
-                'name' => "$first $last", 'role' => UserRole::Staff, 'locale' => 'de', 'password' => $password, 'email_verified_at' => now(),
+                'name' => "$first $last", 'role' => UserRole::Staff, 'locale' => 'de', 'password' => $password, 'email_verified_at' => now(), 'activated_at' => now(),
             ]);
 
             Employee::updateOrCreate(['user_id' => $user->id], [

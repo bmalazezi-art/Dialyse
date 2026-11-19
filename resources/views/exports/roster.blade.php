@@ -3,6 +3,7 @@
     $tone = fn ($day) => $day['holiday'] || $day['weekday'] === 7 ? '#efefef' : ($day['weekday'] === 6 ? '#f2f7fd' : '#ffffff');
     $num = fn ($v, $d = 2) => number_format($v, $d, app()->getLocale() === 'de' ? ',' : '.', '');
     $signed = fn ($v) => ($v > 0 ? '+' : '').$num($v);
+    $showBalances = $showBalances ?? true;
 @endphp
 <!DOCTYPE html>
 <html lang="{{ app()->getLocale() }}">
@@ -47,9 +48,11 @@
                 @foreach ($days as $day)
                     <th style="background: {{ $tone($day) }}">{{ __('weekday.'.$weekdays[$day['weekday'] - 1]) }}<br>{{ $day['day'] }}</th>
                 @endforeach
-                @foreach (['actual', 'target', 'balance_prev', 'balance_new', 'vacation_left'] as $metric)
-                    <th class="metric">{{ __('roster.col.'.$metric) }}</th>
-                @endforeach
+                @if ($showBalances)
+                    @foreach (['actual', 'target', 'balance_prev', 'balance_new', 'vacation_left'] as $metric)
+                        <th class="metric">{{ __('roster.col.'.$metric) }}</th>
+                    @endforeach
+                @endif
             </tr>
         </thead>
         <tbody>
@@ -67,11 +70,13 @@
                             @endif
                         </td>
                     @endforeach
-                    <td class="metric">{{ $num($employee['actual']) }}</td>
-                    <td class="metric">{{ $num($employee['target']) }}</td>
-                    <td class="metric">{{ $signed($employee['balance_prev']) }}</td>
-                    <td class="metric {{ $employee['balance_new'] < 0 ? 'neg' : ($employee['balance_new'] > 0 ? 'pos' : '') }}">{{ $signed($employee['balance_new']) }}</td>
-                    <td class="metric">{{ $num($employee['vacation_left'], 1) }}</td>
+                    @if ($showBalances)
+                        <td class="metric">{{ $num($employee['actual']) }}</td>
+                        <td class="metric">{{ $num($employee['target']) }}</td>
+                        <td class="metric">{{ $signed($employee['balance_prev']) }}</td>
+                        <td class="metric {{ $employee['balance_new'] < 0 ? 'neg' : ($employee['balance_new'] > 0 ? 'pos' : '') }}">{{ $signed($employee['balance_new']) }}</td>
+                        <td class="metric">{{ $num($employee['vacation_left'], 1) }}</td>
+                    @endif
                 </tr>
             @endforeach
             @foreach (['early', 'late'] as $group)
@@ -83,7 +88,7 @@
                             @if ($cg['need'] > 0 || $cg['have'] > 0){{ $cg['have'] }}/{{ $cg['need'] }}@endif
                         </td>
                     @endforeach
-                    <td class="metric" colspan="5"></td>
+                    @if ($showBalances)<td class="metric" colspan="5"></td>@endif
                 </tr>
             @endforeach
         </tbody>

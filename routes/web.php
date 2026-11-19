@@ -48,6 +48,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('employees', [StaffMemberController::class, 'index'])->name('employees.index');
         Route::post('employees', [StaffMemberController::class, 'store'])->name('employees.store');
         Route::put('employees/{user}', [StaffMemberController::class, 'update'])->name('employees.update');
+        Route::post('employees/{user}/invite', [StaffMemberController::class, 'invite'])->name('employees.invite');
 
         Route::get('shift-codes', [ShiftCodeController::class, 'index'])->name('shift-codes.index');
         Route::post('shift-codes', [ShiftCodeController::class, 'store'])->name('shift-codes.store');
