@@ -13,12 +13,16 @@ class DatabaseSeeder extends Seeder
             ShiftCodeSeeder::class,
             StaffingRuleSeeder::class,
             HolidaySeeder::class,
-            UserAndEmployeeSeeder::class,
         ]);
 
-        // Demo rosters for local development (tests create their own data).
-        if (! app()->runningUnitTests()) {
-            $this->call(DemoRosterSeeder::class);
+        if (app()->runningUnitTests()) {
+            // Tests use a fixed fictional team (stable names and percentages).
+            $this->call(UserAndEmployeeSeeder::class);
+
+            return;
         }
+
+        // Local development: the real team + rosters filled by the planner.
+        $this->call([StaffSeeder::class, PlannedRosterSeeder::class]);
     }
 }

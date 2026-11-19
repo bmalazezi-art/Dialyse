@@ -14,13 +14,17 @@ php artisan migrate:fresh --seed
 composer run dev
 ```
 
-## Demo accounts (local only, password `password`)
+## Local accounts (password `password` for all – local development only)
 
 | Role | Email |
 |---|---|
-| Admin | admin@dialyse.test |
+| Admin (Stationsleitung) | admin@dialyse.test |
 | Doctor | doctor@dialyse.test |
-| Staff | anna.keller@dialyse.test (and the other 11 seeded employees: `first.last@dialyse.test`) |
+| Staff | first.last@dialyse.test, e.g. katrin.albrecht@dialyse.test, murat.demir@dialyse.test, monika.engel@dialyse.test, lena.pohl@dialyse.test |
+
+`php artisan migrate:fresh --seed` creates the real team (from the paper roster, `StaffSeeder`) and rosters for
+November 2026 (published) and December 2026 (draft), both filled by the planner.
+Tests use a separate fictional team (`UserAndEmployeeSeeder`).
 
 ## Translations
 

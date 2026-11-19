@@ -117,12 +117,23 @@ class RosterGridTest extends TestCase
             ->where('employees.0.entries.1.swapped_with', 'Daniel Koch')
             ->where('employees.0.entries.1.changed', true)
             ->where('employees.0.entries.0', null)
-            ->where('employees.2.entries.1.location', 'EGE')
+            ->where('employees.8.entries.1.location', 'EGE') // Sophie: non-core 80 % comes after the 100 % people
             ->where('coverage.1.early', ['have' => 2, 'need' => 4])
             ->where('coverage.1.late', ['have' => 1, 'need' => 4])
             ->where('coverage.1.locations.1', ['location' => 'EGE', 'early' => ['have' => 1, 'need' => 2], 'late' => ['have' => 0, 'need' => 2]])
             ->where('coverage.0.early.need', 0) // Sunday closed
             ->where('canManage', true));
+    }
+
+    public function test_rows_are_ordered_core_first_then_by_employment(): void
+    {
+        Roster::create(['year' => 2026, 'month' => 11]);
+        $admin = User::where('email', 'admin@dialyse.test')->first();
+
+        $this->actingAs($admin)->get('/roster?month=2026-11')->assertInertia(fn (Assert $page) => $page
+            ->where('employees', fn ($rows) => collect($rows)->map(fn ($r) => ($r['is_core'] ? '*' : '').$r['employment_pct'])->all() === [
+                '*100', '*100', '*100', '*100', '*80', '100', '100', '100', '80', '80', '50', '30',
+            ]));
     }
 
     public function test_month_without_roster_and_invalid_month(): void

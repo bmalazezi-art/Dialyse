@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
- * Fictional demo data (same people as in the Figma design).
+ * Fictional team used by the automated tests (same people as in the Figma design).
  * All demo accounts use the password "password" – local development only.
  */
 class UserAndEmployeeSeeder extends Seeder

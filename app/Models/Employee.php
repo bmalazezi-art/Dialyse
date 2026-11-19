@@ -42,6 +42,12 @@ class Employee extends Model
         $query->where('active', true);
     }
 
+    /** Display order everywhere: core staff first, then by employment % (100, 80, 70 …), then manual order. */
+    public function scopeRosterOrder(Builder $query): void
+    {
+        $query->orderByDesc('is_core')->orderByDesc('employment_pct')->orderBy('sort')->orderBy('last_name');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

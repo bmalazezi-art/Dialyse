@@ -22,7 +22,7 @@ class StaffMemberController extends Controller
     {
         $members = User::with('employee')->get()
             ->map(fn (User $user) => $this->present($user))
-            ->sortBy([['in_roster', 'desc'], ['sort', 'asc'], ['last_name', 'asc']])
+            ->sortBy([['in_roster', 'desc'], ['is_core', 'desc'], ['employment_pct', 'desc'], ['sort', 'asc'], ['last_name', 'asc']])
             ->values();
 
         return Inertia::render('employees/index', [

@@ -65,8 +65,8 @@ class ExportAndOverviewTest extends TestCase
         $this->assertSame('4D8FD5', $sheet->getStyle('O5')->getFill()->getStartColor()->getRGB());
         $this->assertStringContainsString('Training', $sheet->getComment('O5')->getText()->getPlainText());
         $this->assertSame('S2', $sheet->getCell('P5')->getValue());
-        $this->assertSame('Sophie Wagner', $sheet->getCell('A7')->getValue());
-        $this->assertStringContainsString('EGE', $sheet->getComment('O7')->getText()->getPlainText());
+        $this->assertSame('Sophie Wagner', $sheet->getCell('A13')->getValue()); // core first, then by %
+        $this->assertStringContainsString('EGE', $sheet->getComment('O13')->getText()->getPlainText());
         $this->assertSame(16.0, (float) $sheet->getCell('AH5')->getValue()); // IST: 2 shifts
     }
 

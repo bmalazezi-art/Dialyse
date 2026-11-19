@@ -59,7 +59,7 @@ class RosterMonthView
 
         $employees = Employee::query()
             ->where(fn ($q) => $q->where('active', true)->orWhereIn('id', $entries->pluck('employee_id')->unique()))
-            ->orderBy('sort')->orderBy('last_name')->get();
+            ->rosterOrder()->get();
 
         $balances = $this->balances->forMonth($year, $month, $employees);
         $byEmployee = $entries->groupBy('employee_id');
