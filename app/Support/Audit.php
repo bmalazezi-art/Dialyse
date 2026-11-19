@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Models\AuditLog;
+use App\Models\Employee;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -36,8 +38,15 @@ class Audit
 
     private static function write(string $action, Model $model, ?array $old, ?array $new, string $description): void
     {
+        $employeeId = match (true) {
+            $model instanceof Employee => $model->getKey(),
+            $model instanceof User => $model->employee?->getKey(),
+            default => null,
+        };
+
         AuditLog::create([
             'user_id' => auth()->id(),
+            'employee_id' => $employeeId,
             'action' => class_basename($model).'.'.$action,
             'auditable_type' => $model->getMorphClass(),
             'auditable_id' => $model->getKey(),

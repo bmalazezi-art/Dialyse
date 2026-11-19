@@ -22,7 +22,18 @@ use Illuminate\Validation\ValidationException;
  */
 class RosterEditor
 {
+    /** @var array{0: string, 1: array<string, mixed>}|null reason for the next logged changes (Protokoll "Grund") */
+    private ?array $reason = null;
+
     public function __construct(private BalanceCalculator $balances) {}
+
+    /** Sets the reason written to the audit log for the following changes; null = derive it automatically. */
+    public function because(?string $key, array $params = []): static
+    {
+        $this->reason = $key === null ? null : [$key, $params];
+
+        return $this;
+    }
 
     /**
      * Create, change or clear (shift_code_id = null) one cell.
@@ -41,7 +52,7 @@ class RosterEditor
             if ($data['shift_code_id'] === null) {
                 if ($entry) {
                     $entry->delete();
-                    $this->log($user, $roster, 'RosterEntry.deleted', $employee, $date, $before, null);
+                    $this->log($user, $roster, 'RosterEntry.deleted', $employee, $date, $before, null, $this->reason ?? ['cleared', []]);
                 }
 
                 return null;
@@ -89,7 +100,12 @@ class RosterEditor
             $entry->save();
             $entry->load(['shiftCode', 'location']);
 
-            $this->log($user, $roster, $before ? 'RosterEntry.updated' : 'RosterEntry.created', $employee, $date, $before, $this->snapshot($entry));
+            $after = $this->snapshot($entry);
+            $reason = $this->reason ?? match (true) {
+                $after['extra_hours'] != 0 && $after['extra_reason'] => ['extra_hours', ['reason' => $after['extra_reason'], 'hours' => $after['extra_hours']]],
+                default => ['manual', []],
+            };
+            $this->log($user, $roster, $before ? 'RosterEntry.updated' : 'RosterEntry.created', $employee, $date, $before, $after, $reason);
 
             return $entry;
         });
@@ -108,23 +124,17 @@ class RosterEditor
             }
             [$codeId, $locationId, $code] = [$shift->shift_code_id, $shift->location_id, $shift->shiftCode->code];
 
+            $previous = $this->reason;
+            $this->because('reported_absent', ['name' => $this->name($replacement)]);
             $this->updateCell($roster, $absent, $date, ['shift_code_id' => $absenceCodeId, 'location_id' => null, 'extra_hours' => 0, 'locked' => false], $user);
+            $this->because('replacement_for', ['name' => $this->name($absent), 'code' => $code]);
             $this->updateCell($roster, $replacement, $date, [
                 'shift_code_id' => $codeId,
                 'location_id' => $locationId,
                 'extra_hours' => 0,
-                'note' => __('roster.replaced_note', ['name' => $absent->first_name.' '.$absent->last_name]),
+                'note' => __('roster.replaced_note', ['name' => $this->name($absent)]),
             ], $user);
-
-            AuditLog::create([
-                'user_id' => $user->id,
-                'action' => 'RosterEntry.replaced',
-                'auditable_type' => $roster->getMorphClass(),
-                'auditable_id' => $roster->id,
-                'new_values' => ['absent' => $absent->id, 'replacement' => $replacement->id, 'code' => $code],
-                'description' => sprintf('%s · %s: %s %s → replaced by %s', $this->name($absent), $date->toDateString(),
-                    $code, '('.ShiftCode::whereKey($absenceCodeId)->value('code').')', $this->name($replacement)),
-            ]);
+            $this->reason = $previous;
         });
     }
 
@@ -155,16 +165,10 @@ class RosterEditor
                 $entry->load(['shiftCode', 'location']);
             }
 
-            AuditLog::create([
-                'user_id' => $user->id,
-                'action' => 'RosterEntry.swapped',
-                'auditable_type' => $roster->getMorphClass(),
-                'auditable_id' => $roster->id,
-                'old_values' => $before,
-                'new_values' => ['a' => $this->snapshot($entryA), 'b' => $this->snapshot($entryB)],
-                'description' => sprintf('%s ↔ %s · %s: %s ↔ %s', $this->name($a), $this->name($b), $date->toDateString(),
-                    $before['a']['code'], $before['b']['code']),
-            ]);
+            foreach ([[$a, $b, $before['a'], $entryA], [$b, $a, $before['b'], $entryB]] as [$person, $other, $old, $entry]) {
+                [$key, $params] = $this->reason ?? ['swap', []];
+                $this->log($user, $roster, 'RosterEntry.swapped', $person, $date, $old, $this->snapshot($entry), [$key, [...$params, 'name' => $this->name($other)]]);
+            }
         });
     }
 
@@ -196,7 +200,9 @@ class RosterEditor
                 'action' => 'Roster.published',
                 'auditable_type' => $roster->getMorphClass(),
                 'auditable_id' => $roster->id,
+                'subject_date' => sprintf('%04d-%02d-01', $roster->year, $roster->month),
                 'description' => sprintf('Roster %04d-%02d published', $roster->year, $roster->month),
+                'reason' => 'published',
             ]);
         });
     }
@@ -219,7 +225,8 @@ class RosterEditor
         ];
     }
 
-    private function log(User $user, Roster $roster, string $action, Employee $employee, CarbonImmutable $date, ?array $old, ?array $new): void
+    /** @param array{0: string, 1: array<string, mixed>} $reason */
+    private function log(User $user, Roster $roster, string $action, Employee $employee, CarbonImmutable $date, ?array $old, ?array $new, array $reason): void
     {
         $describe = fn (?array $s) => $s === null ? '—' : $s['code']
             .($s['location'] === 'EGE' ? ' (EGE)' : '')
@@ -233,6 +240,10 @@ class RosterEditor
             'old_values' => $old,
             'new_values' => $new,
             'description' => sprintf('%s · %s: %s → %s', $this->name($employee), $date->toDateString(), $describe($old), $describe($new)),
+            'employee_id' => $employee->id,
+            'subject_date' => $date->toDateString(),
+            'reason' => $reason[0],
+            'reason_params' => $reason[1] ?: null,
         ]);
     }
 

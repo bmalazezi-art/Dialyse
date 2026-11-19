@@ -1,10 +1,11 @@
+import { NativeSelect } from '@/components/form-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { Head, Link, router } from '@inertiajs/react';
-import { Search } from 'lucide-react';
+import { ArrowRight, Download, Search } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
 type Values = Record<string, unknown> | unknown[] | null;
@@ -13,115 +14,192 @@ interface Log {
     id: number;
     created_at: string;
     user: string | null;
+    employee: string | null;
+    subject_date: string | null;
     action: string;
+    old_code: string | null;
+    new_code: string | null;
+    old_hours: number | null;
+    new_hours: number | null;
     description: string | null;
+    reason: string | null;
+    reason_params: Record<string, string | number>;
     old_values: Values;
     new_values: Values;
 }
 
-interface Paginated<T> {
-    data: T[];
-    links: { url: string | null; label: string; active: boolean }[];
-    total: number;
+interface Filters {
+    area: string;
+    month: string | null;
+    employee: number | null;
+    search: string;
 }
 
 interface Props {
-    logs: Paginated<Log>;
-    filters: { area: string | null; search: string };
+    logs: { data: Log[]; links: { url: string | null; label: string; active: boolean }[]; total: number };
+    filters: Filters;
     areas: string[];
+    months: string[];
+    employees: { id: number; name: string }[];
+    codeColors: Record<string, string>;
 }
 
-const ACTION_TONE: Record<string, string> = {
-    created: 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300',
-    updated: 'bg-primary/10 text-primary',
-    deleted: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
-    swapped: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
-    published: 'bg-primary text-primary-foreground',
-};
-
-export default function AuditLogIndex({ logs, filters, areas }: Props) {
-    const { t, locale } = useTranslation();
+export default function AuditLogIndex({ logs, filters, areas, months, employees, codeColors }: Props) {
+    const { t, locale, formatNumber } = useTranslation();
     const [search, setSearch] = useState(filters.search);
     const title = t('nav.audit_log');
 
-    const apply = (next: Partial<Props['filters']>) =>
-        router.get(route('audit-log.index'), { ...filters, ...next }, { preserveState: true, preserveScroll: true, replace: true });
+    const apply = (next: Partial<Filters>) => {
+        const merged = { ...filters, ...next };
+        const query = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== null && v !== ''));
+        router.get(route('audit-log.index'), query, { preserveState: true, preserveScroll: true, replace: true });
+    };
 
-    const submit = (e: FormEvent) => {
+    const submitSearch = (e: FormEvent) => {
         e.preventDefault();
         apply({ search });
     };
 
-    const formatTime = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+    const exportUrl = route('audit-log.export', Object.fromEntries(Object.entries({ ...filters, search }).filter(([, v]) => v !== null && v !== '')));
+
+    const monthLabel = (ym: string) => new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(`${ym}-01T00:00:00`));
+    const time = (iso: string) => {
+        const d = new Date(iso);
+        const today = new Date();
+        const yesterday = new Date(today.getTime() - 86400000);
+        const hm = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(d);
+        if (d.toDateString() === today.toDateString()) return `${t('audit.today')}, ${hm}`;
+        if (d.toDateString() === yesterday.toDateString()) return `${t('audit.yesterday')}, ${hm}`;
+        return `${new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit' }).format(d)}, ${hm}`;
+    };
+    const day = (log: Log) => {
+        if (!log.subject_date) return '—';
+        const d = new Date(`${log.subject_date}T00:00:00`);
+        // month-level entries (generate, publish, payout)
+        if (log.action.startsWith('Roster.') || log.action.startsWith('OvertimePayout.')) {
+            return new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' }).format(d);
+        }
+        const start = new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit' }).format(d);
+        const to = log.reason_params?.to as string | undefined;
+        if (to && to !== log.subject_date) {
+            return `${start}–${new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit' }).format(new Date(`${to}T00:00:00`))}`;
+        }
+        return start;
+    };
+    const reason = (log: Log) => {
+        if (!log.reason) return null;
+        const params: Record<string, string | number> = { ...log.reason_params };
+        if (typeof params.type === 'string') params.type = t(`request.type.${params.type}`);
+        if (typeof params.hours === 'number') params.hours = `${params.hours > 0 ? '+' : ''}${formatNumber(params.hours, 2)}`;
+        let text = t(`audit.reason.${log.reason}`, params);
+        if (params.comment) text += ` – „${params.comment}“`;
+        if (params.note && log.reason === 'payout') text += ` – ${params.note}`;
+        return text;
+    };
 
     return (
         <AppLayout breadcrumbs={[{ title, href: '/audit-log' }]}>
             <Head title={title} />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                <div className="flex flex-wrap items-center gap-3">
-                    <h1 className="mr-auto text-xl font-semibold tracking-tight">{title}</h1>
-                    <div className="flex gap-1">
-                        {[null, ...areas].map((area) => (
-                            <Button
-                                key={area ?? 'all'}
-                                size="sm"
-                                variant={filters.area === area ? 'default' : 'outline'}
-                                onClick={() => apply({ area })}
-                            >
-                                {t(`audit.area.${area ?? 'all'}`)}
-                            </Button>
-                        ))}
-                    </div>
-                    <form onSubmit={submit} className="relative">
-                        <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
-                        <Input
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder={t('audit.search')}
-                            className="w-56 pl-8"
-                            aria-label={t('audit.search')}
-                        />
-                    </form>
+                <div>
+                    <div className="text-primary text-xs font-semibold tracking-wide uppercase">{t('audit.eyebrow')}</div>
+                    <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+                    <p className="text-muted-foreground text-sm">{t('audit.subtitle')}</p>
                 </div>
 
-                <div className="overflow-x-auto rounded-lg border">
-                    <table className="w-full min-w-[720px] text-sm">
-                        <thead className="bg-muted/50 text-muted-foreground text-left text-xs">
-                            <tr>
-                                <th className="w-44 px-3 py-2.5 font-medium">{t('audit.col.time')}</th>
-                                <th className="w-40 px-3 py-2.5 font-medium">{t('audit.col.user')}</th>
-                                <th className="w-28 px-3 py-2.5 font-medium">{t('audit.col.action')}</th>
-                                <th className="px-3 py-2.5 font-medium">{t('audit.col.change')}</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y">
-                            {logs.data.map((log) => {
-                                const verb = log.action.split('.')[1] ?? log.action;
-                                return (
-                                    <tr key={log.id} className="align-top">
-                                        <td className="text-muted-foreground px-3 py-2 tabular-nums">{formatTime(log.created_at)}</td>
-                                        <td className="px-3 py-2">{log.user ?? t('audit.system')}</td>
-                                        <td className="px-3 py-2">
-                                            <span className={cn('rounded px-1.5 py-0.5 text-xs font-medium', ACTION_TONE[verb] ?? 'bg-muted')}>
-                                                {t(`audit.verb.${verb}`)}
+                <div className="rounded-lg border">
+                    {/* Filters */}
+                    <div className="flex flex-wrap items-center gap-2 border-b p-3">
+                        <NativeSelect
+                            aria-label={t('audit.filter.month')}
+                            value={filters.month ?? ''}
+                            onChange={(e) => apply({ month: e.target.value || null })}
+                            className="w-44"
+                        >
+                            <option value="">{t('audit.filter.all_months')}</option>
+                            {months.map((m) => (
+                                <option key={m} value={m}>
+                                    {monthLabel(m)}
+                                </option>
+                            ))}
+                        </NativeSelect>
+                        <NativeSelect
+                            aria-label={t('audit.filter.person')}
+                            value={filters.employee ?? ''}
+                            onChange={(e) => apply({ employee: e.target.value ? Number(e.target.value) : null })}
+                            className="w-48"
+                        >
+                            <option value="">{t('audit.filter.all_people')}</option>
+                            {employees.map((e) => (
+                                <option key={e.id} value={e.id}>
+                                    {e.name}
+                                </option>
+                            ))}
+                        </NativeSelect>
+                        <div className="flex gap-1">
+                            {[...areas, 'all'].map((area) => (
+                                <Button key={area} size="sm" variant={filters.area === area ? 'default' : 'outline'} onClick={() => apply({ area })}>
+                                    {t(`audit.area.${area}`)}
+                                </Button>
+                            ))}
+                        </div>
+                        <form onSubmit={submitSearch} className="relative">
+                            <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+                            <Input
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                placeholder={t('audit.search')}
+                                className="w-44 pl-8"
+                                aria-label={t('audit.search')}
+                            />
+                        </form>
+                        <Button variant="outline" className="ml-auto" asChild>
+                            <a href={exportUrl} download>
+                                <Download /> {t('audit.export')}
+                            </a>
+                        </Button>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                        <table className="w-full min-w-[900px] text-sm">
+                            <thead className="text-muted-foreground text-left text-[11px] tracking-wide uppercase">
+                                <tr className="border-b">
+                                    <th className="w-36 px-4 py-2.5 font-medium">{t('audit.col.time')}</th>
+                                    <th className="w-40 px-4 py-2.5 font-medium">{t('audit.col.user')}</th>
+                                    <th className="w-44 px-4 py-2.5 font-medium">{t('audit.col.employee')}</th>
+                                    <th className="w-28 px-4 py-2.5 font-medium">{t('audit.col.day')}</th>
+                                    <th className="w-44 px-4 py-2.5 font-medium">{t('audit.col.change')}</th>
+                                    <th className="px-4 py-2.5 font-medium">{t('audit.col.reason')}</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y">
+                                {logs.data.map((log) => (
+                                    <tr key={log.id} className="hover:bg-muted/30 align-middle">
+                                        <td className="text-muted-foreground px-4 py-3 whitespace-nowrap tabular-nums">{time(log.created_at)}</td>
+                                        <td className="px-4 py-3">
+                                            <span className="flex items-center gap-2">
+                                                <Initials name={log.user ?? t('audit.system')} />
+                                                {log.user ?? t('audit.system')}
                                             </span>
                                         </td>
-                                        <td className="px-3 py-2">
-                                            <div>{log.description}</div>
-                                            <Diff oldValues={log.old_values} newValues={log.new_values} />
+                                        <td className="px-4 py-3 font-semibold">{log.employee ?? '—'}</td>
+                                        <td className="px-4 py-3 whitespace-nowrap tabular-nums">{day(log)}</td>
+                                        <td className="px-4 py-3">
+                                            <Change log={log} codeColors={codeColors} />
+                                        </td>
+                                        <td className="text-muted-foreground px-4 py-3">{reason(log) ?? '—'}</td>
+                                    </tr>
+                                ))}
+                                {logs.data.length === 0 && (
+                                    <tr>
+                                        <td colSpan={6} className="text-muted-foreground px-4 py-10 text-center">
+                                            {t('common.no_results')}
                                         </td>
                                     </tr>
-                                );
-                            })}
-                            {logs.data.length === 0 && (
-                                <tr>
-                                    <td colSpan={4} className="text-muted-foreground px-3 py-8 text-center">
-                                        {t('common.no_results')}
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
 
                 {logs.links.length > 3 && (
@@ -142,17 +220,73 @@ export default function AuditLogIndex({ logs, filters, areas }: Props) {
     );
 }
 
-/** Field-level old → new for flat records (people, codes, cells). */
+function Initials({ name }: { name: string }) {
+    const initials = name
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((p) => p[0]?.toUpperCase())
+        .join('');
+    return (
+        <span className="bg-primary/10 text-primary inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold italic">
+            {initials}
+        </span>
+    );
+}
+
+function CodeChip({ code, color }: { code: string | null; color?: string }) {
+    if (!code) return <span className="text-muted-foreground px-1">—</span>;
+    return (
+        <span
+            className="inline-flex min-w-9 justify-center rounded-md border px-1.5 py-0.5 text-xs font-semibold"
+            style={{ color, borderColor: `${color}55`, background: `${color}18` }}
+        >
+            {code}
+        </span>
+    );
+}
+
+function Change({ log, codeColors }: { log: Log; codeColors: Record<string, string> }) {
+    const { t, formatNumber } = useTranslation();
+
+    if (log.old_code !== null || log.new_code !== null) {
+        return (
+            <span className="flex items-center gap-1.5">
+                <CodeChip code={log.old_code} color={log.old_code ? codeColors[log.old_code] : undefined} />
+                <ArrowRight className="text-muted-foreground size-3.5" />
+                <CodeChip code={log.new_code} color={log.new_code ? codeColors[log.new_code] : undefined} />
+            </span>
+        );
+    }
+    if (log.old_hours !== null || log.new_hours !== null) {
+        return (
+            <span className="tabular-nums">
+                {formatNumber(log.old_hours ?? 0, 2)} h → <b>{formatNumber(log.new_hours ?? 0, 2)} h</b>
+            </span>
+        );
+    }
+
+    // settings / people: verb + changed fields
+    const verb = log.action.split('.')[1] ?? log.action;
+    return (
+        <div className="text-xs">
+            <span className={cn('rounded px-1.5 py-0.5 font-medium', 'bg-muted')}>{t(`audit.verb.${verb}`)}</span>
+            {/* month-level roster actions: the verb says it all; settings/people: show what changed */}
+            {log.description && !log.action.startsWith('Roster.') && <span className="ml-1.5">{log.description}</span>}
+            <Diff oldValues={log.old_values} newValues={log.new_values} />
+        </div>
+    );
+}
+
+/** Field-level old → new for settings / people records. */
 function Diff({ oldValues, newValues }: { oldValues: Values; newValues: Values }) {
     const isRecord = (v: Values): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
     if (!isRecord(oldValues) || !isRecord(newValues)) return null;
-
     const show = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
     const keys = Object.keys(newValues).filter((k) => show(oldValues[k]) !== show(newValues[k]));
-    if (keys.length === 0 || keys.includes('a')) return null;
 
     return (
-        <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+        <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
             {keys.map((k) => (
                 <span key={k}>
                     {k}: <s>{show(oldValues[k])}</s> → <span className="text-foreground">{show(newValues[k])}</span>

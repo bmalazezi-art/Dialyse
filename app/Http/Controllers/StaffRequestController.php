@@ -64,6 +64,10 @@ class StaffRequestController extends Controller
             'action' => 'StaffRequest.created',
             'auditable_type' => $staffRequest->getMorphClass(),
             'auditable_id' => $staffRequest->id,
+            'employee_id' => $staffRequest->employee_id,
+            'subject_date' => $staffRequest->start_date->toDateString(),
+            'reason' => 'request_open',
+            'reason_params' => ['type' => $staffRequest->type->value, 'to' => $staffRequest->end_date->toDateString()],
             'description' => sprintf('%s request %s–%s submitted', ucfirst(str_replace('_', ' ', $staffRequest->type->value)),
                 $staffRequest->start_date->toDateString(), $staffRequest->end_date->toDateString()),
         ]);

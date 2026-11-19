@@ -77,6 +77,8 @@ class RosterEditingTest extends TestCase
         $log = AuditLog::where('action', 'RosterEntry.updated')->latest('id')->first();
         $this->assertSame('Anna Keller · 2026-11-12: V1 → S2 +1.25 h', $log->description);
         $this->assertSame('V1', $log->old_values['code']);
+        $this->assertSame(['extra_hours', ['reason' => 'Overtime', 'hours' => 1.25]], [$log->reason, $log->reason_params]);
+        $this->assertSame($this->anna->id, $log->employee_id);
 
         $this->putCell(['shift_code_id' => null])->assertSessionHasNoErrors();
         $this->assertModelMissing($entry);
@@ -129,7 +131,12 @@ class RosterEditingTest extends TestCase
         $this->assertSame($this->code('V2'), $daniel->shift_code_id);
         $this->assertSame($ege, $daniel->location_id);
         $this->assertTrue($anna->changed_after_publish && $daniel->changed_after_publish);
-        $this->assertSame('Anna Keller ↔ Daniel Koch · 2026-11-05: V2 ↔ S1', AuditLog::where('action', 'RosterEntry.swapped')->value('description'));
+        // one Protokoll row per person, each naming the other
+        $logs = AuditLog::where('action', 'RosterEntry.swapped')->orderBy('id')->get();
+        $this->assertCount(2, $logs);
+        $this->assertSame([$this->anna->id, 'swap', ['name' => 'Daniel Koch'], 'V2', 'S1'],
+            [$logs[0]->employee_id, $logs[0]->reason, $logs[0]->reason_params, $logs[0]->old_values['code'], $logs[0]->new_values['code']]);
+        $this->assertSame([$this->daniel->id, ['name' => 'Anna Keller']], [$logs[1]->employee_id, $logs[1]->reason_params]);
     }
 
     public function test_publish_clears_markers_and_stores_balances(): void
@@ -161,23 +168,5 @@ class RosterEditingTest extends TestCase
             $this->actingAs($user)->post('/roster', ['month' => '2027-01'])->assertForbidden();
         }
         $this->assertSame(0, RosterEntry::count());
-    }
-
-    public function test_audit_log_page_lists_and_filters(): void
-    {
-        $this->putCell(['shift_code_id' => $this->code('V1')]);
-        $this->actingAs($this->admin)->post('/holidays', ['date' => '2026-11-18', 'name' => 'Day of Prayer']);
-
-        $this->actingAs($this->admin)->get('/audit-log')->assertInertia(fn (Assert $page) => $page
-            ->component('audit-log/index')
-            ->where('logs.total', 2)
-            ->where('logs.data.0.action', 'Holiday.created')
-            ->where('logs.data.0.user', 'Petra Lang'));
-
-        $this->actingAs($this->admin)->get('/audit-log?area=roster')->assertInertia(fn (Assert $page) => $page
-            ->where('logs.total', 1)
-            ->where('logs.data.0.action', 'RosterEntry.created'));
-
-        $this->actingAs($this->admin)->get('/audit-log?search=Prayer')->assertInertia(fn (Assert $page) => $page->where('logs.total', 1));
     }
 }

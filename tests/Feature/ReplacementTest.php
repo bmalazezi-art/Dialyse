@@ -102,7 +102,10 @@ class ReplacementTest extends TestCase
         $this->assertSame('EGE', $thomas->location->code);
         $this->assertSame('Replacement for Anna Keller', $thomas->note);
         $this->assertTrue($anna->changed_after_publish && $thomas->changed_after_publish);
-        $this->assertTrue(AuditLog::where('action', 'RosterEntry.replaced')->exists());
+        $absentLog = AuditLog::where(['employee_id' => $anna->employee_id, 'reason' => 'reported_absent'])->first();
+        $this->assertSame(['name' => 'Thomas Becker'], $absentLog->reason_params);
+        $this->assertSame('2026-11-12', $absentLog->subject_date->toDateString());
+        $this->assertSame(['name' => 'Anna Keller', 'code' => 'VEG'], AuditLog::where(['employee_id' => $becker->id, 'reason' => 'replacement_for'])->value('reason_params'));
     }
 
     public function test_replacement_access_and_validation(): void

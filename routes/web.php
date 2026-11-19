@@ -60,6 +60,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('holidays', [HolidayController::class, 'store'])->name('holidays.store');
         Route::delete('holidays/{holiday}', [HolidayController::class, 'destroy'])->name('holidays.destroy');
         Route::get('audit-log', [AuditLogController::class, 'index'])->name('audit-log.index');
+        Route::get('audit-log/export', [AuditLogController::class, 'export'])->name('audit-log.export');
 
         Route::post('roster', [RosterController::class, 'store'])->name('roster.store');
         Route::put('roster/{roster}/cell', [RosterController::class, 'updateCell'])->name('roster.cell');

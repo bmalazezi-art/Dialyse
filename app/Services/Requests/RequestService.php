@@ -36,6 +36,7 @@ class RequestService
     {
         DB::transaction(function () use ($request, $admin, $comment) {
             $employee = $request->employee;
+            $this->editor->because('request_'.$request->type->value, array_filter(['comment' => $comment]));
 
             if ($request->type === RequestType::Swap) {
                 $date = $request->start_date;
@@ -60,6 +61,7 @@ class RequestService
                 }
             }
 
+            $this->editor->because(null);
             $this->decide($request, $admin, RequestStatus::Approved, $comment);
         });
     }
@@ -173,6 +175,10 @@ class RequestService
             'auditable_type' => $request->getMorphClass(),
             'auditable_id' => $request->id,
             'new_values' => ['status' => $status->value, 'comment' => $comment],
+            'employee_id' => $request->employee_id,
+            'subject_date' => $request->start_date->toDateString(),
+            'reason' => 'request_'.$status->value,
+            'reason_params' => array_filter(['type' => $request->type->value, 'to' => $request->end_date->toDateString(), 'comment' => $comment]),
             'description' => sprintf('%s request of %s %s–%s %s',
                 ucfirst(str_replace('_', ' ', $request->type->value)),
                 $request->employee->first_name.' '.$request->employee->last_name,
