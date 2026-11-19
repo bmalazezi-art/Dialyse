@@ -42,6 +42,9 @@ class RosterPlanner
 
     public const MODE_FILL_EMPTY = 'fill_empty'; // keep every existing cell, only fill empty days
 
+    /** Rooms are staffed in pairs: room 1 gets 2, room 2 gets 2, the rest goes to room 3. */
+    private const PEOPLE_PER_ROOM = 2;
+
     /** @var Collection<int, Employee> */
     private Collection $employees;
 
@@ -165,6 +168,7 @@ class RosterPlanner
                 'ege' => $e->can_work_ege && $e->role !== EmployeeRole::Trainee,
                 'cap' => Rules::weeklyCap($e->employment_pct),
                 'pct' => $e->employment_pct,
+                'trainee' => $e->role === EmployeeRole::Trainee,
             ];
         }
         $dayIndex = array_flip(array_map(fn ($d) => $d->toDateString(), $this->days));
@@ -225,6 +229,7 @@ class RosterPlanner
         $saturday = [];        // employee => saturday shifts
         $unfilled = 0;
         $noCore = 0;
+        $onlyTrainees = 0;
         $staffed = [];        // day => group => people (fixed + planned)
 
         foreach ($this->employees as $id => $e) {
@@ -245,12 +250,14 @@ class RosterPlanner
 
             // fixed shifts already on this day
             $filled = [];
+            $qualified = []; // "location:group" => a qualified nurse (not a trainee) is in this team
             foreach ($this->employees as $id => $e) {
                 $cell = $this->fixed[$id][$i] ?? null;
                 if ($cell && $this->isShift($cell['code'])) {
                     $g = $cell['code']->group->value;
                     $loc = $cell['location'] ?? $this->mainId;
                     $filled["$loc:$g"] = ($filled["$loc:$g"] ?? 0) + 1;
+                    $qualified["$loc:$g"] = ($qualified["$loc:$g"] ?? false) || ! $this->emp[$id]['trainee'];
                     $staffed[$i][$g] = ($staffed[$i][$g] ?? 0) + 1;
                     $coreIn[$g] = $coreIn[$g] || $this->emp[$id]['core'];
                 }
@@ -264,7 +271,8 @@ class RosterPlanner
                     $pick = null;
                     // pass 1: within weekly caps; pass 2 (only if still empty): allow one extra shift that week
                     foreach ([0, 1] as $relax) {
-                        $pick = $this->bestCandidate($i, $slot, $assign, $count, $week, $late, $saturday, $coreIn, $groupsToday, $relax, $jitter);
+                        $pick = $this->bestCandidate($i, $slot, $assign, $count, $week, $late, $saturday, $coreIn, $groupsToday, $relax, $jitter,
+                            teamQualified: $qualified[$key] ?? false, lastSlot: $n === $missing - 1);
                         if ($pick !== null) {
                             break;
                         }
@@ -282,6 +290,11 @@ class RosterPlanner
                     $late[$pick] += $slot['group'] === 'late' ? 1 : 0;
                     $saturday[$pick] += $day->isSaturday() ? 1 : 0;
                     $coreIn[$slot['group']] = $coreIn[$slot['group']] || $this->emp[$pick]['core'];
+                    $qualified[$key] = ($qualified[$key] ?? false) || ! $this->emp[$pick]['trainee'];
+                }
+
+                if (($filled[$key] ?? 0) + $missing > 0 && ! ($qualified[$key] ?? false)) {
+                    $onlyTrainees++;
                 }
             }
 
@@ -353,7 +366,7 @@ class RosterPlanner
 
         return [
             'assign' => $assign,
-            'score' => $unfilled * 1000 + $noCore * 500 + $distance * 10 + $unevenWeeks * 3 + $lateSpread * 20,
+            'score' => $unfilled * 1000 + $noCore * 500 + $onlyTrainees * 500 + $distance * 10 + $unevenWeeks * 3 + $lateSpread * 20,
             'shortfall' => $shortfall,
         ];
     }
@@ -361,7 +374,7 @@ class RosterPlanner
     /**
      * @param  array{location: int, group: string, required: int, ege: bool}  $slot
      */
-    private function bestCandidate(int $i, array $slot, array $assign, array $count, array $week, array $late, array $saturday, array $coreIn, array $groupsToday, int $relax, float $jitter): ?int
+    private function bestCandidate(int $i, array $slot, array $assign, array $count, array $week, array $late, array $saturday, array $coreIn, array $groupsToday, int $relax, float $jitter, bool $teamQualified = true, bool $lastSlot = false): ?int
     {
         $w = $this->weekOf[$i];
         $group = $slot['group'];
@@ -395,6 +408,14 @@ class RosterPlanner
             $score = 0.0;
             $score += (1 - $count[$id] / $need) * 10;                               // behind on the month
             $score += (($this->weekTarget[$id][$w] ?? 0) - ($week[$id][$w] ?? 0)) * 6; // behind this week
+
+            // never leave a team with trainees only: the last free place must go to a qualified nurse
+            if ($p['trainee'] && ! $teamQualified) {
+                if ($lastSlot && $relax === 0) {
+                    continue;
+                }
+                $score -= 30;
+            }
 
             if ($p['core'] && ! $coreIn[$group]) {
                 $score += 40; // this shift still lacks experience
@@ -458,6 +479,25 @@ class RosterPlanner
         return $this->fixed[$employeeId][$i]['code'] ?? null;
     }
 
+    /**
+     * First room (in order) that has fewer than 2 people; when all rooms have 2, the emptiest one.
+     *
+     * @param  list<ShiftCode>  $pool
+     * @param  array<int, int>  $counts  code id => people already in that room
+     */
+    private function pickRoom(array $pool, array $counts): int
+    {
+        foreach ($pool as $code) {
+            if (($counts[$code->id] ?? 0) < self::PEOPLE_PER_ROOM) {
+                return $code->id;
+            }
+        }
+
+        usort($pool, fn ($a, $b) => ($counts[$a->id] ?? 0) <=> ($counts[$b->id] ?? 0));
+
+        return $pool[0]->id;
+    }
+
     private function isShift(ShiftCode $code): bool
     {
         return in_array($code->group, [ShiftGroup::Early, ShiftGroup::Late], true);
@@ -486,16 +526,16 @@ class RosterPlanner
 
             $rows = [];
             foreach ($this->days as $i => $day) {
-                // rooms already taken by fixed cells
-                $usedRooms = [];
+                // people per room (fixed cells first); rooms are filled in pairs: 2 in room 1, 2 in room 2, rest in room 3
+                $roomCount = [];
                 foreach ($this->employees as $id => $e) {
                     $cell = $this->fixed[$id][$i] ?? null;
                     if ($cell && $this->isShift($cell['code'])) {
-                        $usedRooms[($cell['location'] ?? $this->mainId).':'.$cell['code']->group->value][] = $cell['code']->id;
+                        $key = ($cell['location'] ?? $this->mainId).':'.$cell['code']->group->value;
+                        $roomCount[$key][$cell['code']->id] = ($roomCount[$key][$cell['code']->id] ?? 0) + 1;
                     }
                 }
 
-                $roomIndex = [];
                 foreach ($this->employees as $id => $e) {
                     if (isset($this->fixed[$id][$i])) {
                         continue;
@@ -508,9 +548,8 @@ class RosterPlanner
                         $pool = $loc !== $this->mainId && ! empty($this->locationCodes[$loc][$g])
                             ? $this->locationCodes[$loc][$g]
                             : $this->roomCodes[$g];
-                        $rooms = array_values(array_filter($pool, fn ($c) => ! in_array($c->id, $usedRooms[$key] ?? [], true))) ?: $pool;
-                        $codeId = $rooms[($roomIndex[$key] ?? 0) % count($rooms)]->id;
-                        $roomIndex[$key] = ($roomIndex[$key] ?? 0) + 1;
+                        $codeId = $this->pickRoom($pool, $roomCount[$key] ?? []);
+                        $roomCount[$key][$codeId] = ($roomCount[$key][$codeId] ?? 0) + 1;
                         $locationId = $loc === $this->mainId ? null : $loc;
                     }
                     $rows[] = [

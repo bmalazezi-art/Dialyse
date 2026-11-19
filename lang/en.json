@@ -356,5 +356,10 @@
     "forgot.login": "log in",
     "reset.title": "New password",
     "reset.description": "Choose your new password.",
-    "reset.submit": "Save password"
+    "reset.submit": "Save password",
+    "impact.title": "Careful – after this change:",
+    "impact.hint": "This can leave the shift badly staffed or break working-time rules.",
+    "impact.back": "Back",
+    "impact.proceed": "Save anyway",
+    "checks.only_trainees": ":date · :location :group: only trainees, no qualified nurse"
 }

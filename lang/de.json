@@ -366,5 +366,10 @@
     "forgot.login": "Anmeldung",
     "reset.title": "Neues Passwort",
     "reset.description": "Bitte legen Sie Ihr neues Passwort fest.",
-    "reset.submit": "Passwort speichern"
+    "reset.submit": "Passwort speichern",
+    "impact.title": "Achtung – nach dieser Änderung:",
+    "impact.hint": "Die Schicht wäre damit schlecht besetzt oder Arbeitszeitregeln würden verletzt.",
+    "impact.back": "Zurück",
+    "impact.proceed": "Trotzdem speichern",
+    "checks.only_trainees": ":date · :location :group: nur Azubis, keine examinierte Pflegekraft"
 }

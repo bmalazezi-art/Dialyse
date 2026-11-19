@@ -5,8 +5,9 @@ import { Label } from '@/components/ui/label';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { router, useForm } from '@inertiajs/react';
-import { ArrowLeftRight, LoaderCircle, Lock, Star, UserRoundSearch } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, LoaderCircle, Lock, Star, UserRoundSearch } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
+import { type Problem, useDescribeProblem } from './checks-panel';
 import { type RosterCell, type RosterCode, type RosterDay, type RosterEmployee, type RosterLocation } from './types';
 
 const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
@@ -48,16 +49,35 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
         note: d.note || null,
     }));
 
+    // "Achtung": changes are first simulated on the server; new rule problems are shown before saving.
+    const [pending, setPending] = useState<{ warnings: Problem[]; proceed: () => void } | null>(null);
+    const [checking, setChecking] = useState(false);
+    const guard = async (url: string, payload: Record<string, unknown>, proceed: () => void) => {
+        setChecking(true);
+        const warnings = await previewChange(url, payload);
+        setChecking(false);
+        if (warnings.length > 0) setPending({ warnings, proceed });
+        else proceed();
+    };
+
     const save = (e?: FormEvent) => {
         e?.preventDefault();
-        put(route('roster.cell', rosterId), { preserveScroll: true, preserveState: true, onSuccess: onDone });
+        const payload = {
+            ...data,
+            location_id: null,
+            extra_hours: data.extra_hours === '' ? 0 : Number(data.extra_hours.replace(',', '.')),
+            extra_reason: data.extra_reason || null,
+            note: data.note || null,
+        };
+        guard(route('roster.cell.preview', rosterId), payload, () =>
+            put(route('roster.cell', rosterId), { preserveScroll: true, preserveState: true, onSuccess: onDone }),
+        );
     };
 
     const clear = () => {
-        router.put(
-            route('roster.cell', rosterId),
-            { employee_id: employee.id, date: day.date, shift_code_id: null },
-            { preserveScroll: true, preserveState: true, onSuccess: onDone },
+        const payload = { employee_id: employee.id, date: day.date, shift_code_id: null };
+        guard(route('roster.cell.preview', rosterId), payload, () =>
+            router.put(route('roster.cell', rosterId), payload, { preserveScroll: true, preserveState: true, onSuccess: onDone }),
         );
     };
 
@@ -66,12 +86,15 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
     const swapCandidates = employees.filter((e) => e.id !== employee.id && e.entries[dayIndex]);
     const codeById = new Map(codes.map((c) => [c.id, c]));
     const swap = () => {
-        router.post(
-            route('roster.swap', rosterId),
-            { date: day.date, employee_id: employee.id, swap_with_employee_id: Number(swapWith) },
-            { preserveScroll: true, preserveState: true, onSuccess: onDone },
+        const payload = { date: day.date, employee_id: employee.id, swap_with_employee_id: Number(swapWith) };
+        guard(route('roster.swap.preview', rosterId), payload, () =>
+            router.post(route('roster.swap', rosterId), payload, { preserveScroll: true, preserveState: true, onSuccess: onDone }),
         );
     };
+
+    if (pending) {
+        return <ImpactWarning warnings={pending.warnings} onBack={() => setPending(null)} onProceed={pending.proceed} busy={processing} />;
+    }
 
     return (
         <form onSubmit={save} className="grid gap-3 text-sm">
@@ -178,7 +201,8 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
                     <Button type="button" variant="outline" size="sm" onClick={onDone}>
                         {t('common.cancel')}
                     </Button>
-                    <Button type="submit" size="sm" disabled={processing || data.shift_code_id === null}>
+                    <Button type="submit" size="sm" disabled={processing || checking || data.shift_code_id === null}>
+                        {checking && <LoaderCircle className="animate-spin" />}
                         {t('common.save')}
                     </Button>
                 </div>
@@ -223,7 +247,7 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
 
             {/* Sick call / replacement */}
             {cell && ['early', 'late'].includes(codes.find((c) => c.id === cell.code_id)?.group ?? '') && (
-                <ReplacementPanel rosterId={rosterId} employee={employee} day={day} codes={codes} onDone={onDone} />
+                <ReplacementPanel rosterId={rosterId} employee={employee} day={day} codes={codes} onDone={onDone} guard={guard} />
             )}
         </form>
     );
@@ -248,12 +272,14 @@ function ReplacementPanel({
     day,
     codes,
     onDone,
+    guard,
 }: {
     rosterId: number;
     employee: RosterEmployee;
     day: RosterDay;
     codes: RosterCode[];
     onDone: () => void;
+    guard: (url: string, payload: Record<string, unknown>, proceed: () => void) => void;
 }) {
     const { t, formatNumber } = useTranslation();
     const absenceCodes = codes.filter((c) => c.group === 'absence' || c.group === 'training');
@@ -278,12 +304,12 @@ function ReplacementPanel({
         }
     };
 
-    const assign = (candidate: Candidate) =>
-        router.post(
-            route('roster.replace', rosterId),
-            { employee_id: employee.id, replacement_id: candidate.employee_id, date: day.date, absence_code_id: absenceCode },
-            { preserveScroll: true, preserveState: true, onSuccess: onDone },
+    const assign = (candidate: Candidate) => {
+        const payload = { employee_id: employee.id, replacement_id: candidate.employee_id, date: day.date, absence_code_id: absenceCode };
+        guard(route('roster.replace.preview', rosterId), payload, () =>
+            router.post(route('roster.replace', rosterId), payload, { preserveScroll: true, preserveState: true, onSuccess: onDone }),
         );
+    };
 
     return (
         <div className="grid gap-2 border-t pt-3">
@@ -338,6 +364,53 @@ function ReplacementPanel({
                 </>
             )}
             {error && <p className="text-xs text-red-600">{error}</p>}
+        </div>
+    );
+}
+
+/** Simulates a change on the server; returns the rule problems it would newly cause (empty on any error – the real save validates). */
+async function previewChange(url: string, payload: Record<string, unknown>): Promise<Problem[]> {
+    try {
+        const xsrf = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '');
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': xsrf },
+            body: JSON.stringify(payload),
+        });
+        if (!response.ok) return [];
+        return ((await response.json()).warnings as Problem[]) ?? [];
+    } catch {
+        return [];
+    }
+}
+
+/** "Achtung" step: what would go wrong after this change; save anyway or go back. */
+function ImpactWarning({ warnings, onBack, onProceed, busy }: { warnings: Problem[]; onBack: () => void; onProceed: () => void; busy: boolean }) {
+    const { t } = useTranslation();
+    const describe = useDescribeProblem();
+
+    return (
+        <div className="grid gap-3 text-sm" role="alert">
+            <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <div>
+                    <div className="font-semibold">{t('impact.title')}</div>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                        {warnings.map((w, i) => (
+                            <li key={i}>{describe(w)}</li>
+                        ))}
+                    </ul>
+                    <p className="mt-2 text-xs">{t('impact.hint')}</p>
+                </div>
+            </div>
+            <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={onBack}>
+                    {t('impact.back')}
+                </Button>
+                <Button type="button" size="sm" variant="destructive" onClick={onProceed} disabled={busy}>
+                    {t('impact.proceed')}
+                </Button>
+            </div>
         </div>
     );
 }

@@ -64,6 +64,9 @@ Route::middleware(['auth'])->group(function () {
 
         Route::post('roster', [RosterController::class, 'store'])->name('roster.store');
         Route::put('roster/{roster}/cell', [RosterController::class, 'updateCell'])->name('roster.cell');
+        Route::post('roster/{roster}/cell/preview', [RosterController::class, 'previewCell'])->name('roster.cell.preview');
+        Route::post('roster/{roster}/swap/preview', [RosterController::class, 'previewSwap'])->name('roster.swap.preview');
+        Route::post('roster/{roster}/replace/preview', [RosterController::class, 'previewReplace'])->name('roster.replace.preview');
         Route::post('roster/{roster}/swap', [RosterController::class, 'swap'])->name('roster.swap');
         Route::post('requests/{staffRequest}/approve', [StaffRequestController::class, 'approve'])->name('requests.approve');
         Route::post('requests/{staffRequest}/reject', [StaffRequestController::class, 'reject'])->name('requests.reject');

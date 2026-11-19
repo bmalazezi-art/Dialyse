@@ -2,6 +2,7 @@
 
 namespace App\Services\Planner;
 
+use App\Enums\EmployeeRole;
 use App\Enums\ShiftGroup;
 use App\Models\Employee;
 use App\Models\Location;
@@ -21,6 +22,7 @@ use Illuminate\Support\Collection;
  *  rest          – less than 11 h between two shifts (late → early next day)
  *  not_ege       – someone in EGE who is not set up for it
  *  week_overload – more shifts in a week than the employment % allows
+ *  only_trainees – a location/shift staffed only by trainees (no qualified nurse)
  */
 class RosterChecker
 {
@@ -48,6 +50,13 @@ class RosterChecker
                 if ($have < $rule->required) {
                     $problems[] = ['type' => 'understaffed', 'date' => $date, 'location' => $locations[$rule->location_id]->code,
                         'group' => $rule->shift_group->value, 'have' => $have, 'need' => $rule->required];
+                }
+            }
+
+            foreach ($day->groupBy(fn ($e) => ($e->location_id ?? $mainId).'|'.$e->shiftCode->group->value) as $key => $team) {
+                if ($team->every(fn ($e) => $e->employee->role === EmployeeRole::Trainee)) {
+                    [$locationId, $groupValue] = explode('|', $key);
+                    $problems[] = ['type' => 'only_trainees', 'date' => $date, 'location' => $locations[(int) $locationId]->code, 'group' => $groupValue];
                 }
             }
 

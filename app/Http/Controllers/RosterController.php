@@ -21,6 +21,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -75,6 +76,13 @@ class RosterController extends Controller
 
     public function updateCell(UpdateRosterCellRequest $request, Roster $roster, RosterEditor $editor): RedirectResponse
     {
+        $this->applyCell($request, $roster, $editor);
+
+        return back();
+    }
+
+    private function applyCell(UpdateRosterCellRequest $request, Roster $roster, RosterEditor $editor): void
+    {
         $editor->updateCell(
             $roster,
             Employee::findOrFail($request->validated('employee_id')),
@@ -82,11 +90,16 @@ class RosterController extends Controller
             $request->safe()->only(['shift_code_id', 'location_id', 'extra_hours', 'extra_reason', 'note']) + ['shift_code_id' => null],
             $request->user(),
         );
-
-        return back();
     }
 
     public function swap(Request $request, Roster $roster, RosterEditor $editor): RedirectResponse
+    {
+        $this->applySwap($request, $roster, $editor);
+
+        return back()->with('success', __('flash.swapped'));
+    }
+
+    private function applySwap(Request $request, Roster $roster, RosterEditor $editor): void
     {
         $validated = $request->validate([
             'date' => ['required', 'date_format:Y-m-d'],
@@ -98,8 +111,6 @@ class RosterController extends Controller
         abort_unless($date->year === $roster->year && $date->month === $roster->month, 422);
 
         $editor->swap($roster, $date, Employee::findOrFail($validated['employee_id']), Employee::findOrFail($validated['swap_with_employee_id']), $request->user());
-
-        return back()->with('success', __('flash.swapped'));
     }
 
     /** Automatic planning of a draft roster. */
@@ -148,6 +159,13 @@ class RosterController extends Controller
 
     public function replace(Request $request, Roster $roster, RosterEditor $editor): RedirectResponse
     {
+        $this->applyReplace($request, $roster, $editor);
+
+        return back()->with('success', __('flash.replaced'));
+    }
+
+    private function applyReplace(Request $request, Roster $roster, RosterEditor $editor): void
+    {
         $validated = $request->validate([
             'employee_id' => ['required', 'integer', Rule::exists('employees', 'id')],
             'replacement_id' => ['required', 'integer', 'different:employee_id', Rule::exists('employees', 'id')],
@@ -159,8 +177,43 @@ class RosterController extends Controller
 
         $editor->replace($roster, Employee::findOrFail($validated['employee_id']), Employee::findOrFail($validated['replacement_id']),
             $date, (int) $validated['absence_code_id'], $request->user());
+    }
 
-        return back()->with('success', __('flash.replaced'));
+    /*
+     * "Achtung" before saving: the change is applied inside a transaction, the roster is checked,
+     * and everything is rolled back. Only problems that the change would newly cause are returned.
+     */
+    public function previewCell(UpdateRosterCellRequest $request, Roster $roster, RosterEditor $editor, RosterChecker $checker): JsonResponse
+    {
+        return $this->simulate($roster, $checker, fn () => $this->applyCell($request, $roster, $editor));
+    }
+
+    public function previewSwap(Request $request, Roster $roster, RosterEditor $editor, RosterChecker $checker): JsonResponse
+    {
+        return $this->simulate($roster, $checker, fn () => $this->applySwap($request, $roster, $editor));
+    }
+
+    public function previewReplace(Request $request, Roster $roster, RosterEditor $editor, RosterChecker $checker): JsonResponse
+    {
+        return $this->simulate($roster, $checker, fn () => $this->applyReplace($request, $roster, $editor));
+    }
+
+    private function simulate(Roster $roster, RosterChecker $checker, \Closure $change): JsonResponse
+    {
+        $key = fn (array $problem) => json_encode($problem);
+        $before = array_flip(array_map($key, $checker->check($roster)));
+
+        DB::beginTransaction();
+        try {
+            $change();
+            $after = $checker->check($roster);
+        } finally {
+            DB::rollBack();
+        }
+
+        return response()->json([
+            'warnings' => array_values(array_filter($after, fn ($p) => ! isset($before[$key($p)]))),
+        ]);
     }
 
     /** "davon bezahlt": overtime hours paid out this month (0 removes the entry). */

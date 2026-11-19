@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 
 export interface Problem {
-    type: 'understaffed' | 'no_core' | 'rest' | 'not_ege' | 'week_overload';
+    type: 'understaffed' | 'no_core' | 'rest' | 'not_ege' | 'week_overload' | 'only_trainees';
     date?: string;
     location?: string;
     group?: 'early' | 'late';
@@ -15,23 +15,14 @@ export interface Problem {
     to?: string;
 }
 
-/** Rule check of the current roster: green when all rules hold, otherwise an expandable list. */
-export function ChecksPanel({ problems }: { problems: Problem[] }) {
+/** Human-readable text for one rule problem (used by the check panel and the "Achtung" step before saving). */
+export function useDescribeProblem() {
     const { t, locale } = useTranslation();
-    const [open, setOpen] = useState(false);
     const date = (iso?: string) =>
         iso ? new Intl.DateTimeFormat(locale, { weekday: 'short', day: '2-digit', month: '2-digit' }).format(new Date(`${iso}T00:00:00`)) : '';
 
-    if (problems.length === 0) {
-        return (
-            <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800 dark:border-green-900 dark:bg-green-950 dark:text-green-300">
-                <CheckCircle2 className="size-4" /> {t('checks.all_ok')}
-            </div>
-        );
-    }
-
-    const describe = (p: Problem) => {
-        const params = {
+    return (p: Problem) =>
+        t(`checks.${p.type}`, {
             date: date(p.date),
             location: p.location ?? '',
             group: p.group ? t(`shift_group.${p.group}`) : '',
@@ -40,9 +31,22 @@ export function ChecksPanel({ problems }: { problems: Problem[] }) {
             employee: p.employee ?? '',
             from: p.from ?? '',
             to: p.to ?? '',
-        };
-        return t(`checks.${p.type}`, params);
-    };
+        });
+}
+
+/** Rule check of the current roster: green when all rules hold, otherwise an expandable list. */
+export function ChecksPanel({ problems }: { problems: Problem[] }) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const describe = useDescribeProblem();
+
+    if (problems.length === 0) {
+        return (
+            <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800 dark:border-green-900 dark:bg-green-950 dark:text-green-300">
+                <CheckCircle2 className="size-4" /> {t('checks.all_ok')}
+            </div>
+        );
+    }
 
     return (
         <div className="rounded-lg border border-amber-200 bg-amber-50 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
