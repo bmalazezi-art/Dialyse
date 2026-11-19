@@ -29,6 +29,7 @@ class SaveShiftCodeRequest extends FormRequest
             'ends_at' => ['nullable', 'date_format:H:i', 'required_with:starts_at'],
             'hours' => ['required', 'numeric', 'min:0', 'max:24'],
             'counts_as_work' => ['boolean'],
+            'is_vacation' => ['boolean'],
             'active' => ['boolean'],
         ];
     }

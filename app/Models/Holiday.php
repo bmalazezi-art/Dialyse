@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
 use Illuminate\Database\Eloquent\Model;
 
 class Holiday extends Model
@@ -10,6 +11,6 @@ class Holiday extends Model
 
     protected function casts(): array
     {
-        return ['date' => 'date'];
+        return ['date' => DateOnly::class];
     }
 }

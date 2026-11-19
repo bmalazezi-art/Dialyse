@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
 use App\Enums\RequestStatus;
 use App\Enums\RequestType;
 use Illuminate\Database\Eloquent\Model;
@@ -20,8 +21,8 @@ class StaffRequest extends Model
         return [
             'type' => RequestType::class,
             'status' => RequestStatus::class,
-            'start_date' => 'date',
-            'end_date' => 'date',
+            'start_date' => DateOnly::class,
+            'end_date' => DateOnly::class,
             'decided_at' => 'datetime',
         ];
     }

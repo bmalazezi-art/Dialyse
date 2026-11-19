@@ -1,5 +1,6 @@
 import { FormField, NativeSelect } from '@/components/form-field';
 import InputError from '@/components/input-error';
+import { ShiftChip } from '@/components/shift-chip';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -24,6 +25,7 @@ interface ShiftCode {
     ends_at: string | null;
     hours: number;
     counts_as_work: boolean;
+    is_vacation: boolean;
     active: boolean;
     in_use: boolean;
 }
@@ -170,14 +172,6 @@ function CodesTab({ codes }: { codes: ShiftCode[] }) {
     );
 }
 
-export function ShiftChip({ code, color }: { code: string; color: string }) {
-    return (
-        <span className="inline-flex min-w-9 justify-center rounded-md px-1.5 py-0.5 text-xs font-semibold text-white" style={{ background: color }}>
-            {code}
-        </span>
-    );
-}
-
 type CodeForm = {
     code: string;
     label: string;
@@ -187,6 +181,7 @@ type CodeForm = {
     ends_at: string;
     hours: number | string;
     counts_as_work: boolean;
+    is_vacation: boolean;
     active: boolean;
 };
 
@@ -201,6 +196,7 @@ function CodeDialog({ code, onClose }: { code: ShiftCode | null; onClose: () => 
         ends_at: code?.ends_at ?? '',
         hours: code?.hours ?? 8,
         counts_as_work: code?.counts_as_work ?? true,
+        is_vacation: code?.is_vacation ?? false,
         active: code?.active ?? true,
     });
 
@@ -268,6 +264,10 @@ function CodeDialog({ code, onClose }: { code: ShiftCode | null; onClose: () => 
                         <label className="flex items-center gap-2 text-sm">
                             <Checkbox checked={data.counts_as_work} onCheckedChange={(v) => setData('counts_as_work', v === true)} />
                             {t('codes.col.counts')}
+                        </label>
+                        <label className="flex items-center gap-2 text-sm">
+                            <Checkbox checked={data.is_vacation} onCheckedChange={(v) => setData('is_vacation', v === true)} />
+                            {t('codes.field.is_vacation')}
                         </label>
                         <label className="flex items-center gap-2 text-sm">
                             <Checkbox checked={data.active} onCheckedChange={(v) => setData('active', v === true)} />

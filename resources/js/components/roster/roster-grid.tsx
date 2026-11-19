@@ -1,0 +1,277 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useTranslation } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+import { Star } from 'lucide-react';
+import {
+    type CoverageCount,
+    type DayCoverage,
+    type RosterCell,
+    type RosterCode,
+    type RosterDay,
+    type RosterEmployee,
+    type RosterPageProps,
+} from './types';
+
+const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+
+/* Fixed widths so the sticky columns line up (px). */
+const NAME_W = 220;
+const DAY_W = 42;
+const METRIC_W = 64;
+const METRICS = ['actual', 'target', 'balance_prev', 'balance_new', 'vacation_left'] as const;
+/** right offset of each metric column; the last one sits at the right edge */
+const metricRight = (index: number) => (METRICS.length - 1 - index) * METRIC_W;
+
+function dayTone(day: RosterDay) {
+    if (day.holiday || day.weekday === 7) return 'bg-roster-sunday';
+    if (day.weekday === 6) return 'bg-roster-saturday';
+    return '';
+}
+
+export function RosterGrid({ days, employees, codes, coverage }: RosterPageProps) {
+    const { t } = useTranslation();
+    const codeById = new Map(codes.map((c) => [c.id, c]));
+
+    return (
+        <div className="relative max-h-[calc(100vh-220px)] min-h-64 overflow-auto rounded-lg border">
+            <table
+                className="border-separate border-spacing-0 text-xs"
+                style={{ width: NAME_W + days.length * DAY_W + METRICS.length * METRIC_W, tableLayout: 'fixed' }}
+            >
+                <colgroup>
+                    <col style={{ width: NAME_W }} />
+                    {days.map((d) => (
+                        <col key={d.date} style={{ width: DAY_W }} />
+                    ))}
+                    {METRICS.map((m) => (
+                        <col key={m} style={{ width: METRIC_W }} />
+                    ))}
+                </colgroup>
+
+                <thead className="sticky top-0 z-20">
+                    <tr>
+                        <th className="bg-background sticky left-0 z-30 border-r border-b px-3 py-2 text-left font-medium">
+                            {t('roster.col.employee')}
+                        </th>
+                        {days.map((d) => (
+                            <th key={d.date} className={cn('bg-background border-b py-1.5 text-center font-normal', dayTone(d))}>
+                                <HeaderDay day={d} />
+                            </th>
+                        ))}
+                        {METRICS.map((m, i) => (
+                            <th
+                                key={m}
+                                className={cn('bg-muted sticky z-30 border-b px-1 py-2 text-center leading-tight font-medium', i === 0 && 'border-l')}
+                                style={{ right: metricRight(i) }}
+                            >
+                                {t(`roster.col.${m}`)}
+                            </th>
+                        ))}
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {employees.map((employee) => (
+                        <EmployeeRow key={employee.id} employee={employee} days={days} codeById={codeById} />
+                    ))}
+                </tbody>
+
+                <tfoot className="sticky bottom-0 z-20">
+                    <tr>
+                        <th className="bg-background sticky left-0 z-30 border-t border-r px-3 py-1.5 text-left">
+                            <div className="font-semibold">{t('roster.coverage_title')}</div>
+                            <div className="text-muted-foreground font-normal">{t('roster.coverage_hint')}</div>
+                        </th>
+                        {days.map((d, i) => (
+                            <td key={d.date} className={cn('bg-background border-t px-0.5 py-1 text-center', dayTone(d))}>
+                                <CoverageCell coverage={coverage[i]} day={d} />
+                            </td>
+                        ))}
+                        {METRICS.map((m, i) => (
+                            <td key={m} className={cn('bg-muted sticky z-30 border-t', i === 0 && 'border-l')} style={{ right: metricRight(i) }} />
+                        ))}
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    );
+}
+
+function HeaderDay({ day }: { day: RosterDay }) {
+    const { t } = useTranslation();
+    const content = (
+        <div className="flex flex-col items-center leading-tight">
+            <span className="text-muted-foreground text-[10px]">{t(`weekday.${WEEKDAY_KEYS[day.weekday - 1]}`)}</span>
+            <span className={cn('font-semibold', day.holiday && 'text-roster-changed')}>{day.day}</span>
+        </div>
+    );
+
+    if (!day.holiday) return content;
+
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>{content}</TooltipTrigger>
+            <TooltipContent>{day.holiday}</TooltipContent>
+        </Tooltip>
+    );
+}
+
+function EmployeeRow({ employee, days, codeById }: { employee: RosterEmployee; days: RosterDay[]; codeById: Map<number, RosterCode> }) {
+    const { t, formatNumber } = useTranslation();
+    const signed = (v: number) => `${v > 0 ? '+' : ''}${formatNumber(v, 2)}`;
+
+    const metricValues: Record<(typeof METRICS)[number], React.ReactNode> = {
+        actual: formatNumber(employee.actual, 2),
+        target: formatNumber(employee.target, 2),
+        balance_prev: signed(employee.balance_prev),
+        balance_new: (
+            <span
+                className={cn(
+                    'font-semibold',
+                    employee.balance_new > 0 && 'text-balance-positive',
+                    employee.balance_new < 0 && 'text-balance-negative',
+                )}
+            >
+                {signed(employee.balance_new)}
+            </span>
+        ),
+        vacation_left: `${formatNumber(employee.vacation_left)} ${t('roster.days_short')}`,
+    };
+
+    return (
+        <tr className="group">
+            <th className="bg-background group-hover:bg-muted sticky left-0 z-10 border-r border-b px-3 py-1.5 text-left font-normal">
+                <div className="flex items-center gap-1 truncate font-medium">
+                    {employee.name}
+                    {employee.is_core && <Star className="size-3 shrink-0 fill-amber-400 text-amber-400" aria-label={t('employees.core')} />}
+                </div>
+                <div className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
+                    <span
+                        className={cn(
+                            'rounded px-1 font-medium',
+                            employee.role === 'trainee'
+                                ? 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300'
+                                : 'bg-primary/10 text-primary',
+                        )}
+                    >
+                        {t(`employee.${employee.role}`)}
+                    </span>
+                    {employee.employment_pct}% · {formatNumber(employee.target, 2)} h
+                </div>
+            </th>
+            {days.map((day, i) => (
+                <td key={day.date} className={cn('group-hover:bg-muted/60 border-b p-0.5 text-center', dayTone(day))}>
+                    <Cell
+                        cell={employee.entries[i]}
+                        code={employee.entries[i] ? codeById.get(employee.entries[i]!.code_id) : undefined}
+                        employee={employee}
+                        day={day}
+                    />
+                </td>
+            ))}
+            {METRICS.map((m, i) => (
+                <td
+                    key={m}
+                    className={cn('bg-background group-hover:bg-muted sticky z-10 border-b px-1.5 text-right tabular-nums', i === 0 && 'border-l')}
+                    style={{ right: metricRight(i) }}
+                >
+                    {metricValues[m]}
+                </td>
+            ))}
+        </tr>
+    );
+}
+
+function Cell({ cell, code, employee, day }: { cell: RosterCell | null; code?: RosterCode; employee: RosterEmployee; day: RosterDay }) {
+    const { t, formatNumber } = useTranslation();
+
+    if (!cell || !code) return <span className="text-muted-foreground">·</span>;
+
+    const hasInfo = cell.changed || cell.note || cell.extra_hours !== 0 || cell.swapped_with;
+    const isEge = cell.location === 'EGE';
+
+    const chip = (
+        <span
+            className={cn(
+                'relative inline-flex h-6 w-9 items-center justify-center rounded text-[11px] font-semibold text-white',
+                isEge && 'ring-2 ring-sky-400 ring-offset-1 ring-offset-white dark:ring-offset-neutral-900',
+            )}
+            style={{ background: code.color }}
+        >
+            {code.code}
+            {hasInfo && (
+                <span
+                    className={cn(
+                        'absolute -top-1 -right-1 size-2 rounded-full border border-white',
+                        cell.changed ? 'bg-roster-changed' : 'bg-slate-500',
+                    )}
+                />
+            )}
+        </span>
+    );
+
+    const sign = cell.extra_hours > 0 ? '+' : '';
+
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>{chip}</TooltipTrigger>
+            <TooltipContent className="max-w-64 text-left">
+                <div className="font-semibold">
+                    {employee.name} · {t(`weekday.${WEEKDAY_KEYS[day.weekday - 1]}`)} {day.day}.
+                </div>
+                <div>
+                    {code.code} – {code.label}
+                    {isEge && ' · EGE'}
+                </div>
+                {cell.swapped_with && <div>{t('roster.tip.swapped', { name: cell.swapped_with })}</div>}
+                {cell.extra_hours !== 0 && (
+                    <div>
+                        {t('roster.tip.extra', { hours: `${sign}${formatNumber(cell.extra_hours, 2)}` })}
+                        {cell.extra_reason && ` – ${cell.extra_reason}`}
+                    </div>
+                )}
+                {cell.note && <div className="italic">“{cell.note}”</div>}
+                {cell.changed && <div className="mt-1 font-medium">{t('roster.tip.changed')}</div>}
+            </TooltipContent>
+        </Tooltip>
+    );
+}
+
+function CoverageCell({ coverage, day }: { coverage: DayCoverage; day: RosterDay }) {
+    const { t } = useTranslation();
+    if (!coverage || (coverage.early.need === 0 && coverage.late.need === 0)) {
+        return <span className="text-muted-foreground">—</span>;
+    }
+
+    const line = (group: 'early' | 'late', c: CoverageCount) => (
+        <div
+            className={cn(
+                'rounded px-0.5 tabular-nums',
+                c.have < c.need && 'bg-roster-understaffed/20 font-semibold text-amber-800 dark:text-amber-300',
+            )}
+        >
+            {t(`roster.short.${group}`)} {c.have}/{c.need}
+        </div>
+    );
+
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <div className="flex flex-col gap-0.5 text-[10px] leading-tight">
+                    {line('early', coverage.early)}
+                    {line('late', coverage.late)}
+                </div>
+            </TooltipTrigger>
+            <TooltipContent className="text-left">
+                <div className="mb-1 font-semibold">
+                    {t(`weekday.${WEEKDAY_KEYS[day.weekday - 1]}`)} {day.day}.
+                </div>
+                {coverage.locations.map((l) => (
+                    <div key={l.location} className="tabular-nums">
+                        {l.location}: {t('shift_group.early')} {l.early.have}/{l.early.need} · {t('shift_group.late')} {l.late.have}/{l.late.need}
+                    </div>
+                ))}
+            </TooltipContent>
+        </Tooltip>
+    );
+}

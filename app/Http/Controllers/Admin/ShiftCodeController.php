@@ -35,6 +35,7 @@ class ShiftCodeController extends Controller
                 'ends_at' => $code->ends_at ? substr($code->ends_at, 0, 5) : null,
                 'hours' => (float) $code->hours,
                 'counts_as_work' => $code->counts_as_work,
+                'is_vacation' => $code->is_vacation,
                 'active' => $code->active,
                 'in_use' => $this->inUse($code),
             ]),

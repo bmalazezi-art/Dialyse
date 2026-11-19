@@ -15,5 +15,10 @@ class DatabaseSeeder extends Seeder
             HolidaySeeder::class,
             UserAndEmployeeSeeder::class,
         ]);
+
+        // Demo rosters for local development (tests create their own data).
+        if (! app()->runningUnitTests()) {
+            $this->call(DemoRosterSeeder::class);
+        }
     }
 }

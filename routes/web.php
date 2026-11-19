@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\HolidayController;
 use App\Http\Controllers\Admin\ShiftCodeController;
 use App\Http\Controllers\Admin\StaffingRuleController;
 use App\Http\Controllers\Admin\StaffMemberController;
+use App\Http\Controllers\RosterController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -20,7 +21,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Admin + doctor: full roster (doctors read-only, enforced per action from M4 on)
     Route::middleware('role:admin,doctor')->group(function () {
-        Route::get('roster', fn () => Inertia::render('roster/index'))->name('roster.index');
+        Route::get('roster', [RosterController::class, 'index'])->name('roster.index');
     });
 
     // Staff: own schedule
