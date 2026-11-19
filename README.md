@@ -27,10 +27,18 @@ composer run dev
 All UI text goes through `t('key')` (`resources/js/lib/i18n.ts`) with strings in `lang/en.json` and `lang/de.json`.
 The active locale comes from `users.locale` (`SetLocale` middleware).
 
-## Seed assumptions to confirm with the unit
+## Confirmed by the unit (2026-11-20)
+
+- Early shift 06:00–14:20, late shift 11:00–19:20. V1–V3 / S1–S3 = room 1–3.
+- Closed on Sundays.
+- EGE: Mon/Wed/Fri 2 early + 2 late, Tue/Thu/Sat 2 early.
+- The balance (Saldo) carries over month to month; it is fixed when the month is published.
+- Core staff (5 key people) are marked with the "Core" flag on the Employees screen.
+
+## Assumptions still to confirm with the unit
 
 - MAIN location: 2 early + 2 late, Mon–Sat. EGE: 2 early + 2 late Mon/Wed/Fri, 2 early Tue/Thu/Sat. Sunday closed.
-- All working shift codes = 8.0 h. Only nationwide German holidays are seeded.
+- Paid hours per shift = 8.0 h (shift is 8 h 20 min incl. break). Only nationwide German holidays are seeded.
 - SOLL = Mon–Fri working days of the month (without holidays) × 40 h / 5 × employment % (`config/dialyse.php`).
 - Vacation / sick days (0 h codes that count as working time) are credited with the daily hours (8 h × employment %).
 - Resturlaub counts each day with a vacation code as one day, per calendar year.

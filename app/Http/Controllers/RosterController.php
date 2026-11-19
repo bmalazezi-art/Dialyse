@@ -8,6 +8,8 @@ use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Models\Location;
 use App\Models\Roster;
+use App\Services\Planner\RosterChecker;
+use App\Services\Planner\RosterPlanner;
 use App\Services\Roster\RosterEditor;
 use App\Services\Roster\RosterMonthView;
 use Carbon\CarbonImmutable;
@@ -19,13 +21,17 @@ use Inertia\Response;
 
 class RosterController extends Controller
 {
-    public function index(Request $request, RosterMonthView $view): Response
+    public function index(Request $request, RosterMonthView $view, RosterChecker $checker): Response
     {
         $month = $this->parseMonth($request->query('month'));
+        $canManage = $request->user()->can('manage-roster');
+        $roster = $canManage ? Roster::where(['year' => $month->year, 'month' => $month->month])->first() : null;
 
         return Inertia::render('roster/index', [
             ...$view->build($month->year, $month->month),
-            'canManage' => $request->user()->can('manage-roster'),
+            'canManage' => $canManage,
+            // rule check of the current roster (admin only)
+            'problems' => $roster ? $checker->check($roster) : [],
             'locations' => Location::orderBy('id')->get(['id', 'code', 'name']),
         ]);
     }
@@ -78,6 +84,34 @@ class RosterController extends Controller
         $editor->swap($roster, $date, Employee::findOrFail($validated['employee_id']), Employee::findOrFail($validated['swap_with_employee_id']), $request->user());
 
         return back()->with('success', __('flash.swapped'));
+    }
+
+    /** Automatic planning of a draft roster. */
+    public function generate(Request $request, Roster $roster, RosterPlanner $planner): RedirectResponse
+    {
+        $mode = $request->validate([
+            'mode' => ['required', Rule::in([RosterPlanner::MODE_REPLACE, RosterPlanner::MODE_FILL_EMPTY])],
+        ])['mode'];
+
+        if ($roster->isPublished()) {
+            return back()->withErrors(['generate' => __('errors.generate_published')]);
+        }
+
+        $result = $planner->generate($roster, $mode);
+
+        AuditLog::create([
+            'user_id' => $request->user()->id,
+            'action' => 'Roster.generated',
+            'auditable_type' => $roster->getMorphClass(),
+            'auditable_id' => $roster->id,
+            'new_values' => ['mode' => $mode, 'cells' => $result['created'], 'kept' => $result['kept'], 'problems' => count($result['problems']), 'shortfall' => $result['shortfall']],
+            'description' => sprintf('Roster %04d-%02d generated automatically (%d cells, %d kept, %d problems)',
+                $roster->year, $roster->month, $result['created'], $result['kept'], count($result['problems'])),
+        ]);
+
+        return back()->with('success', count($result['problems']) === 0
+            ? __('flash.generated_ok')
+            : __('flash.generated_with_problems', ['count' => count($result['problems'])]));
     }
 
     public function publish(Request $request, Roster $roster, RosterEditor $editor): RedirectResponse

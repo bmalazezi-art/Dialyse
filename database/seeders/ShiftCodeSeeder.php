@@ -6,19 +6,21 @@ use App\Models\ShiftCode;
 use Illuminate\Database\Seeder;
 
 /**
- * Times taken from the Figma design. Hours are placeholders until the client confirms them.
+ * Shift codes of the dialysis unit.
  */
 class ShiftCodeSeeder extends Seeder
 {
     public function run(): void
     {
+        // Confirmed by the unit: early 06:00–14:20, late 11:00–19:20; the number is the room (Saal 1–3).
+        // Paid hours per shift (8.0) still to be confirmed (8 h 20 min incl. break).
         $codes = [
-            ['V1', 'Early shift 1', '#4D8FD5', 'early', '06:00', '14:15', 8, true],
-            ['V2', 'Early shift 2', '#3479BF', 'early', '06:30', '14:45', 8, true],
-            ['V3', 'Early shift 3', '#1E5AA8', 'early', '07:00', '15:15', 8, true],
-            ['S1', 'Late shift 1', '#E58A42', 'late', '13:45', '22:00', 8, true],
-            ['S2', 'Late shift 2', '#C66D27', 'late', '14:00', '22:15', 8, true],
-            ['S3', 'Late shift 3', '#A85A1E', 'late', '14:30', '22:45', 8, true],
+            ['V1', 'Early – room 1', '#4D8FD5', 'early', '06:00', '14:20', 8, true],
+            ['V2', 'Early – room 2', '#3479BF', 'early', '06:00', '14:20', 8, true],
+            ['V3', 'Early – room 3', '#1E5AA8', 'early', '06:00', '14:20', 8, true],
+            ['S1', 'Late – room 1', '#E58A42', 'late', '11:00', '19:20', 8, true],
+            ['S2', 'Late – room 2', '#C66D27', 'late', '11:00', '19:20', 8, true],
+            ['S3', 'Late – room 3', '#A85A1E', 'late', '11:00', '19:20', 8, true],
             ['F', 'Day off', '#9CA3AF', 'off', null, null, 0, false],
             ['U', 'Vacation', '#55A77A', 'absence', null, null, 0, true],
             ['K', 'Sick', '#D95B67', 'absence', null, null, 0, true],

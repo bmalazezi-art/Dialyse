@@ -1,0 +1,523 @@
+<?php
+
+namespace App\Services\Planner;
+
+use App\Enums\EmployeeRole;
+use App\Enums\ShiftGroup;
+use App\Models\Employee;
+use App\Models\Holiday;
+use App\Models\Location;
+use App\Models\Roster;
+use App\Models\RosterEntry;
+use App\Models\ShiftCode;
+use App\Models\StaffingRule;
+use App\Services\Roster\WorkTime;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Automatic roster generation (deterministic constraint heuristic, no AI service involved).
+ *
+ * Hard rules
+ *  1. Fixed cells are never touched: locked cells (approved requests), absences and training (U, K, FB, B),
+ *     and – in "fill empty" mode – every existing cell.
+ *  2. Fill the minimum staffing per day / location / shift (staffing_rules).
+ *  3. EGE only for employees with "can work in EGE" (never trainees).
+ *  4. Every early and every late shift of a day gets at least one core staff member.
+ *  5. At least 11 h rest between shifts (no early shift after a late shift).
+ *  6. Shifts per calendar week ≤ the employment % allows (100 % → 5, 80 % → 4 …), so part-timers
+ *     work evenly every week instead of 5 days one week and 0 the next.
+ *
+ * Soft goals (scored)
+ *  - Everyone gets close to their target hours (SOLL) for the month, spread over the weeks.
+ *  - Late shifts and Saturdays are shared fairly relative to employment %.
+ *  - Shifts come in short blocks (early→early) rather than zig-zag.
+ *
+ * Several randomised attempts are made; the plan with the fewest problems wins.
+ */
+class RosterPlanner
+{
+    public const MODE_REPLACE = 'replace';      // re-plan every non-fixed cell
+
+    public const MODE_FILL_EMPTY = 'fill_empty'; // keep every existing cell, only fill empty days
+
+    /** @var Collection<int, Employee> */
+    private Collection $employees;
+
+    /** @var list<CarbonImmutable> */
+    private array $days;
+
+    /** @var array<int, list<array{location: int, group: string, required: int, ege: bool}>> day index => slots */
+    private array $slots;
+
+    /** @var array<int, array{core: bool, ege: bool, cap: int, pct: int}> plain copies of hot employee attributes */
+    private array $emp = [];
+
+    /** @var array<string, bool> "prevCodeId:nextCodeId" => rest ok */
+    private array $restCache = [];
+
+    /** @var array<int, array<string, true>> day index => groups with staffing that day */
+    private array $groupsByDay = [];
+
+    /** @var array<int, array<int, array{code: ShiftCode, location: ?int}>> employee => day index => fixed cell */
+    private array $fixed;
+
+    /** @var array<int, int> employee => shifts to plan this month */
+    private array $need;
+
+    /** @var array<int, array<int, float>> employee => week index => target shifts */
+    private array $weekTarget;
+
+    /** @var array<int, int> day index => week index */
+    private array $weekOf;
+
+    private int $mainId;
+
+    private int $egeId;
+
+    /** @var array<string, ShiftCode> group => representative code (for rest checks) */
+    private array $groupCode;
+
+    /** @var array<string, list<ShiftCode>> group => room codes in order (V1, V2, V3 …) */
+    private array $roomCodes;
+
+    /** @return array{created: int, kept: int, problems: list<array<string, mixed>>, shortfall: array<string, int>} */
+    public function generate(Roster $roster, string $mode = self::MODE_REPLACE): array
+    {
+        $this->prepare($roster, $mode);
+
+        $best = null;
+        $attempts = max(1, (int) config('dialyse.planner_attempts'));
+        for ($attempt = 0; $attempt < $attempts; $attempt++) {
+            mt_srand(1000 + $attempt);
+            $plan = $this->attempt(jitter: $attempt === 0 ? 0.0 : 1.0);
+            if ($best === null || $plan['score'] < $best['score']) {
+                $best = $plan;
+            }
+        }
+        mt_srand();
+
+        $created = $this->write($roster, $mode, $best['assign']);
+
+        return [
+            'created' => $created,
+            'kept' => array_sum(array_map('count', $this->fixed)),
+            'problems' => app(RosterChecker::class)->check($roster),
+            'shortfall' => array_filter($best['shortfall']),
+        ];
+    }
+
+    /* ------------------------------------------------------------------ setup */
+
+    private function prepare(Roster $roster, string $mode): void
+    {
+        $start = CarbonImmutable::create($roster->year, $roster->month, 1);
+        $locations = Location::all();
+        $this->mainId = $locations->firstWhere('code', 'MAIN')->id;
+        $this->egeId = $locations->firstWhere('code', 'EGE')?->id ?? -1;
+
+        $codes = ShiftCode::where('active', true)->orderBy('sort')->get();
+        foreach (['early', 'late'] as $group) {
+            $this->roomCodes[$group] = $codes->filter(fn ($c) => $c->group->value === $group)->values()->all();
+            $this->groupCode[$group] = $this->roomCodes[$group][0];
+        }
+
+        $this->days = [];
+        $this->weekOf = [];
+        $weekIndex = -1;
+        $lastWeek = null;
+        for ($d = $start; $d->month === $start->month; $d = $d->addDay()) {
+            $i = count($this->days);
+            $this->days[] = $d;
+            $key = $d->startOfWeek()->toDateString();
+            if ($key !== $lastWeek) {
+                $weekIndex++;
+                $lastWeek = $key;
+            }
+            $this->weekOf[$i] = $weekIndex;
+        }
+
+        $rules = StaffingRule::where('required', '>', 0)->get();
+        $this->slots = [];
+        foreach ($this->days as $i => $d) {
+            $this->slots[$i] = $rules->where('weekday', $d->isoWeekday())
+                ->map(fn ($r) => ['location' => $r->location_id, 'group' => $r->shift_group->value, 'required' => $r->required, 'ege' => $r->location_id === $this->egeId])
+                // EGE first (smaller pool), early before late
+                ->sortBy(fn ($s) => ($s['ege'] ? 0 : 2) + ($s['group'] === 'early' ? 0 : 1))
+                ->values()->all();
+            $this->groupsByDay[$i] = array_fill_keys(array_column($this->slots[$i], 'group'), true);
+        }
+
+        $this->employees = Employee::active()->orderBy('sort')->get()->keyBy('id');
+        foreach ($this->employees as $id => $e) {
+            $this->emp[$id] = [
+                'core' => $e->is_core,
+                'ege' => $e->can_work_ege && $e->role !== EmployeeRole::Trainee,
+                'cap' => Rules::weeklyCap($e->employment_pct),
+                'pct' => $e->employment_pct,
+            ];
+        }
+        $dayIndex = array_flip(array_map(fn ($d) => $d->toDateString(), $this->days));
+
+        $this->fixed = [];
+        $existing = RosterEntry::with('shiftCode')->where('roster_id', $roster->id)->get();
+        foreach ($existing as $entry) {
+            $keep = $mode === self::MODE_FILL_EMPTY
+                || $entry->locked
+                || in_array($entry->shiftCode->group, [ShiftGroup::Absence, ShiftGroup::Training], true);
+            if ($keep && isset($dayIndex[$entry->date->toDateString()])) {
+                $this->fixed[$entry->employee_id][$dayIndex[$entry->date->toDateString()]] = [
+                    'code' => $entry->shiftCode, 'location' => $entry->location_id, 'group' => $entry->shiftCode->group->value,
+                ];
+            }
+        }
+
+        // Shifts each person should get: target hours minus hours already covered by fixed cells.
+        $holidays = Holiday::whereBetween('date', [$start->toDateString(), $start->endOfMonth()->toDateString()])->get()
+            ->mapWithKeys(fn ($h) => [$h->date->toDateString() => true])->all();
+        $shiftHours = max(1.0, (float) $this->groupCode['early']->hours);
+
+        foreach ($this->employees as $employee) {
+            $credited = 0.0;
+            foreach ($this->fixed[$employee->id] ?? [] as $cell) {
+                $credited += WorkTime::creditedHours($cell['code'], 0, $employee);
+            }
+            $target = WorkTime::targetHours($employee, $start->year, $start->month, $holidays);
+            $this->need[$employee->id] = max(0, (int) round(($target - $credited) / $shiftHours));
+
+            // Spread over weeks proportionally to the open days the person is still available.
+            $available = [];
+            foreach ($this->days as $i => $d) {
+                if ($this->slots[$i] !== [] && ! isset($this->fixed[$employee->id][$i])) {
+                    $available[$this->weekOf[$i]] = ($available[$this->weekOf[$i]] ?? 0) + 1;
+                }
+            }
+            $total = max(1, array_sum($available));
+            foreach ($available as $week => $count) {
+                $this->weekTarget[$employee->id][$week] = $this->need[$employee->id] * $count / $total;
+            }
+        }
+    }
+
+    /* ---------------------------------------------------------------- attempt */
+
+    /** @return array{assign: array<int, array<int, array{group: string, location: int}>>, score: float, shortfall: array<string, int>} */
+    private function attempt(float $jitter): array
+    {
+        $assign = [];          // employee => day => [group, location]
+        $count = [];           // employee => shifts planned
+        $week = [];            // employee => week => shifts (incl. fixed shifts)
+        $late = [];            // employee => late shifts
+        $saturday = [];        // employee => saturday shifts
+        $unfilled = 0;
+        $noCore = 0;
+        $staffed = [];        // day => group => people (fixed + planned)
+
+        foreach ($this->employees as $id => $e) {
+            $count[$id] = 0;
+            $late[$id] = 0;
+            $saturday[$id] = 0;
+            foreach ($this->fixed[$id] ?? [] as $i => $cell) {
+                if ($this->isShift($cell['code'])) {
+                    $week[$id][$this->weekOf[$i]] = ($week[$id][$this->weekOf[$i]] ?? 0) + 1;
+                }
+            }
+        }
+
+        foreach ($this->days as $i => $day) {
+            $w = $this->weekOf[$i];
+            $coreIn = ['early' => false, 'late' => false];
+            $groupsToday = array_unique(array_column($this->slots[$i], 'group'));
+
+            // fixed shifts already on this day
+            $filled = [];
+            foreach ($this->employees as $id => $e) {
+                $cell = $this->fixed[$id][$i] ?? null;
+                if ($cell && $this->isShift($cell['code'])) {
+                    $g = $cell['code']->group->value;
+                    $loc = $cell['location'] ?? $this->mainId;
+                    $filled["$loc:$g"] = ($filled["$loc:$g"] ?? 0) + 1;
+                    $staffed[$i][$g] = ($staffed[$i][$g] ?? 0) + 1;
+                    $coreIn[$g] = $coreIn[$g] || $this->emp[$id]['core'];
+                }
+            }
+
+            foreach ($this->slots[$i] as $slot) {
+                $key = "{$slot['location']}:{$slot['group']}";
+                $missing = $slot['required'] - ($filled[$key] ?? 0);
+
+                for ($n = 0; $n < $missing; $n++) {
+                    $pick = null;
+                    // pass 1: within weekly caps; pass 2 (only if still empty): allow one extra shift that week
+                    foreach ([0, 1] as $relax) {
+                        $pick = $this->bestCandidate($i, $slot, $assign, $count, $week, $late, $saturday, $coreIn, $groupsToday, $relax, $jitter);
+                        if ($pick !== null) {
+                            break;
+                        }
+                    }
+                    if ($pick === null) {
+                        $unfilled++;
+
+                        continue;
+                    }
+
+                    $assign[$pick][$i] = ['group' => $slot['group'], 'location' => $slot['location']];
+                    $staffed[$i][$slot['group']] = ($staffed[$i][$slot['group']] ?? 0) + 1;
+                    $count[$pick]++;
+                    $week[$pick][$w] = ($week[$pick][$w] ?? 0) + 1;
+                    $late[$pick] += $slot['group'] === 'late' ? 1 : 0;
+                    $saturday[$pick] += $day->isSaturday() ? 1 : 0;
+                    $coreIn[$slot['group']] = $coreIn[$slot['group']] || $this->emp[$pick]['core'];
+                }
+            }
+
+            foreach ($groupsToday as $g) {
+                if (! $coreIn[$g]) {
+                    $noCore++;
+                }
+            }
+        }
+
+        // Top-up: give people still below their target extra shifts in the main unit,
+        // on the days with the fewest people, as long as all hard rules hold.
+        foreach ($this->employees as $id => $e) {
+            while ($count[$id] < $this->need[$id]) {
+                $bestDay = null;
+                $bestScore = INF;
+                foreach ($this->days as $i => $day) {
+                    if ($this->slots[$i] === [] || isset($this->fixed[$id][$i]) || isset($assign[$id][$i])) {
+                        continue;
+                    }
+                    $w = $this->weekOf[$i];
+                    if (($week[$id][$w] ?? 0) >= $this->emp[$id]['cap']) {
+                        continue;
+                    }
+                    foreach (['early', 'late'] as $g) {
+                        if (! isset($this->groupsByDay[$i][$g]) || ! $this->restAllows($id, $i, $g, $assign)) {
+                            continue;
+                        }
+                        $score = ($staffed[$i][$g] ?? 0)
+                            + (($week[$id][$w] ?? 0) - ($this->weekTarget[$id][$w] ?? 0)) * 2
+                            + ($g === 'late' ? 0.3 : 0)
+                            + mt_rand(0, 100) / 1000 * $jitter;
+                        if ($score < $bestScore) {
+                            $bestScore = $score;
+                            $bestDay = [$i, $g];
+                        }
+                    }
+                }
+                if ($bestDay === null) {
+                    break;
+                }
+                [$i, $g] = $bestDay;
+                $assign[$id][$i] = ['group' => $g, 'location' => $this->mainId];
+                $staffed[$i][$g] = ($staffed[$i][$g] ?? 0) + 1;
+                $count[$id]++;
+                $week[$id][$this->weekOf[$i]] = ($week[$id][$this->weekOf[$i]] ?? 0) + 1;
+                $late[$id] += $g === 'late' ? 1 : 0;
+            }
+        }
+
+        // Score: hard problems dominate, then distance to targets and fairness.
+        $shortfall = [];
+        $distance = 0.0;
+        $unevenWeeks = 0.0;
+        foreach ($this->employees as $id => $e) {
+            $shortfall[$e->first_name.' '.$e->last_name] = max(0, $this->need[$id] - $count[$id]);
+            $distance += abs($this->need[$id] - $count[$id]);
+            foreach ($this->weekTarget[$id] ?? [] as $w => $target) {
+                $unevenWeeks += abs(($week[$id][$w] ?? 0) - $target);
+            }
+        }
+        $lateRatios = [];
+        foreach ($this->employees as $id => $e) {
+            if ($count[$id] > 0) {
+                $lateRatios[] = $late[$id] / $count[$id];
+            }
+        }
+        $lateSpread = $lateRatios ? max($lateRatios) - min($lateRatios) : 0;
+
+        return [
+            'assign' => $assign,
+            'score' => $unfilled * 1000 + $noCore * 500 + $distance * 10 + $unevenWeeks * 3 + $lateSpread * 20,
+            'shortfall' => $shortfall,
+        ];
+    }
+
+    /**
+     * @param  array{location: int, group: string, required: int, ege: bool}  $slot
+     */
+    private function bestCandidate(int $i, array $slot, array $assign, array $count, array $week, array $late, array $saturday, array $coreIn, array $groupsToday, int $relax, float $jitter): ?int
+    {
+        $w = $this->weekOf[$i];
+        $group = $slot['group'];
+        $otherGroup = $group === 'early' ? 'late' : 'early';
+        $isSaturday = $this->days[$i]->isSaturday();
+
+        $best = null;
+        $bestScore = -INF;
+
+        foreach ($this->employees as $id => $e) {
+            // hard filters
+            if (isset($this->fixed[$id][$i]) || isset($assign[$id][$i])) {
+                continue;
+            }
+            $p = $this->emp[$id];
+            if ($slot['ege'] && ! $p['ege']) {
+                continue;
+            }
+            if (($week[$id][$w] ?? 0) >= $p['cap'] + $relax) {
+                continue;
+            }
+            if ($relax === 0 && $count[$id] >= $this->need[$id]) {
+                continue;
+            }
+            if (! $this->restAllows($id, $i, $group, $assign)) {
+                continue;
+            }
+
+            // soft score (higher = better)
+            $need = max(1, $this->need[$id]);
+            $score = 0.0;
+            $score += (1 - $count[$id] / $need) * 10;                               // behind on the month
+            $score += (($this->weekTarget[$id][$w] ?? 0) - ($week[$id][$w] ?? 0)) * 6; // behind this week
+
+            if ($p['core'] && ! $coreIn[$group]) {
+                $score += 40; // this shift still lacks experience
+            } elseif ($p['core'] && in_array($otherGroup, $groupsToday, true) && ! $coreIn[$otherGroup]) {
+                $score -= 15; // keep this core person for the other shift today
+            }
+
+            $pct = max(10, $p['pct']) / 100;
+            if ($group === 'late') {
+                $score -= $late[$id] / $pct * 4;
+            }
+            if ($isSaturday) {
+                $score -= $saturday[$id] / $pct * 3;
+            }
+
+            // prefer blocks: same group as yesterday
+            $yesterday = $assign[$id][$i - 1]['group'] ?? ($this->fixed[$id][$i - 1]['group'] ?? null);
+            if ($yesterday === $group) {
+                $score += 2;
+            }
+
+            $score += mt_rand(0, 1000) / 1000 * 3 * $jitter;
+
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $best = $id;
+            }
+        }
+
+        return $best;
+    }
+
+    /** 11 h rest with the previous and the next day (planned or fixed). */
+    private function restAllows(int $employeeId, int $i, string $group, array $assign): bool
+    {
+        $code = $this->groupCode[$group];
+
+        $prev = $this->codeOn($employeeId, $i - 1, $assign);
+        if ($prev && ! $this->restOk($prev, $code)) {
+            return false;
+        }
+        $next = $this->codeOn($employeeId, $i + 1, $assign);
+
+        return ! ($next && ! $this->restOk($code, $next));
+    }
+
+    private function restOk(ShiftCode $previous, ShiftCode $next): bool
+    {
+        return $this->restCache[$previous->id.':'.$next->id] ??= Rules::restOk($previous, $next);
+    }
+
+    private function codeOn(int $employeeId, int $i, array $assign): ?ShiftCode
+    {
+        if ($i < 0 || $i >= count($this->days)) {
+            return null;
+        }
+        if (isset($assign[$employeeId][$i])) {
+            return $this->groupCode[$assign[$employeeId][$i]['group']];
+        }
+
+        return $this->fixed[$employeeId][$i]['code'] ?? null;
+    }
+
+    private function isShift(ShiftCode $code): bool
+    {
+        return in_array($code->group, [ShiftGroup::Early, ShiftGroup::Late], true);
+    }
+
+    /* ------------------------------------------------------------------ write */
+
+    /** Replaces non-fixed cells; rooms (V1/V2/V3 …) are numbered per day, location and shift. Returns cells written. */
+    private function write(Roster $roster, string $mode, array $assign): int
+    {
+        $offId = ShiftCode::where('code', 'F')->value('id');
+        $now = now();
+
+        return DB::transaction(function () use ($roster, $mode, $assign, $offId, $now) {
+            if ($mode === self::MODE_REPLACE) {
+                $fixedIds = [];
+                foreach ($this->fixed as $employeeId => $cells) {
+                    foreach (array_keys($cells) as $i) {
+                        $fixedIds[] = [$employeeId, $this->days[$i]->toDateString()];
+                    }
+                }
+                RosterEntry::where('roster_id', $roster->id)->get()
+                    ->reject(fn ($e) => in_array([$e->employee_id, $e->date->toDateString()], $fixedIds, true))
+                    ->each->delete();
+            }
+
+            $rows = [];
+            foreach ($this->days as $i => $day) {
+                // rooms already taken by fixed cells
+                $usedRooms = [];
+                foreach ($this->employees as $id => $e) {
+                    $cell = $this->fixed[$id][$i] ?? null;
+                    if ($cell && $this->isShift($cell['code'])) {
+                        $usedRooms[($cell['location'] ?? $this->mainId).':'.$cell['code']->group->value][] = $cell['code']->id;
+                    }
+                }
+
+                $roomIndex = [];
+                foreach ($this->employees as $id => $e) {
+                    if (isset($this->fixed[$id][$i])) {
+                        continue;
+                    }
+                    $codeId = $offId;
+                    $locationId = null;
+                    if (isset($assign[$id][$i])) {
+                        ['group' => $g, 'location' => $loc] = $assign[$id][$i];
+                        $key = "$loc:$g";
+                        $rooms = array_values(array_filter($this->roomCodes[$g], fn ($c) => ! in_array($c->id, $usedRooms[$key] ?? [], true)))
+                            ?: $this->roomCodes[$g];
+                        $codeId = $rooms[($roomIndex[$key] ?? 0) % count($rooms)]->id;
+                        $roomIndex[$key] = ($roomIndex[$key] ?? 0) + 1;
+                        $locationId = $loc === $this->mainId ? null : $loc;
+                    }
+                    $rows[] = [
+                        'roster_id' => $roster->id,
+                        'employee_id' => $id,
+                        'date' => $day->toDateString(),
+                        'shift_code_id' => $codeId,
+                        'location_id' => $locationId,
+                        'extra_hours' => 0,
+                        'locked' => false,
+                        'changed_after_publish' => false,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+            }
+
+            foreach (array_chunk($rows, 500) as $chunk) {
+                RosterEntry::insert($chunk);
+            }
+
+            return count($rows);
+        });
+    }
+}

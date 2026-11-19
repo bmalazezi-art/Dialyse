@@ -72,4 +72,5 @@ export interface RosterPageProps {
     coverage: DayCoverage[];
     canManage: boolean;
     locations: RosterLocation[];
+    problems: import('./checks-panel').Problem[];
 }

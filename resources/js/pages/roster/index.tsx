@@ -1,3 +1,5 @@
+import { ChecksPanel } from '@/components/roster/checks-panel';
+import { GenerateDialog } from '@/components/roster/generate-dialog';
 import { RosterGrid } from '@/components/roster/roster-grid';
 import { type RosterPageProps } from '@/components/roster/types';
 import { ShiftChip } from '@/components/shift-chip';
@@ -8,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import AppLayout from '@/layouts/app-layout';
 import { useTranslation } from '@/lib/i18n';
 import { Head, Link, router } from '@inertiajs/react';
-import { CalendarPlus, CalendarX2, ChevronLeft, ChevronRight, Download, Printer, Send } from 'lucide-react';
+import { CalendarPlus, CalendarX2, ChevronLeft, ChevronRight, Download, Printer, Send, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 
 export default function RosterIndex(props: RosterPageProps) {
@@ -18,6 +20,7 @@ export default function RosterIndex(props: RosterPageProps) {
     const monthLabel = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(`${month}-01T00:00:00`));
     const title = t('nav.roster');
     const [confirmPublish, setConfirmPublish] = useState(false);
+    const [generateOpen, setGenerateOpen] = useState(false);
     const [busy, setBusy] = useState(false);
 
     const createRoster = () => router.post(route('roster.store'), { month }, { onStart: () => setBusy(true), onFinish: () => setBusy(false) });
@@ -70,6 +73,11 @@ export default function RosterIndex(props: RosterPageProps) {
                         <Button variant="outline" onClick={() => window.print()} disabled={!roster}>
                             <Printer /> {t('roster.print')}
                         </Button>
+                        {canManage && roster?.status === 'draft' && (
+                            <Button variant="secondary" onClick={() => setGenerateOpen(true)} disabled={busy}>
+                                <Sparkles /> {t('generate.button')}
+                            </Button>
+                        )}
                         {canManage && roster && (
                             <Button onClick={() => setConfirmPublish(true)} disabled={!canPublish || busy}>
                                 <Send /> {isRepublish ? t('roster.republish') : t('roster.publish')}
@@ -107,6 +115,8 @@ export default function RosterIndex(props: RosterPageProps) {
                             <span className="text-muted-foreground ml-auto">{canManage ? t('roster.hint_edit') : t('roster.read_only')}</span>
                         </div>
 
+                        {canManage && <ChecksPanel problems={props.problems} />}
+
                         <RosterGrid {...props} />
 
                         <div className="text-muted-foreground flex flex-wrap justify-between gap-2 text-xs">
@@ -123,6 +133,10 @@ export default function RosterIndex(props: RosterPageProps) {
                     </>
                 )}
             </div>
+
+            {roster && canManage && (
+                <GenerateDialog rosterId={roster.id} open={generateOpen} onClose={() => setGenerateOpen(false)} monthLabel={monthLabel} />
+            )}
 
             <Dialog open={confirmPublish} onOpenChange={setConfirmPublish}>
                 <DialogContent>
