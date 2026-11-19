@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\EmployeeRole;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Employee extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'user_id', 'first_name', 'last_name', 'role', 'employment_pct',
+        'is_core', 'can_work_ege', 'vacation_days_per_year', 'active', 'sort',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'role' => EmployeeRole::class,
+            'employment_pct' => 'integer',
+            'is_core' => 'boolean',
+            'can_work_ege' => 'boolean',
+            'vacation_days_per_year' => 'decimal:1',
+            'active' => 'boolean',
+        ];
+    }
+
+    protected function fullName(): Attribute
+    {
+        return Attribute::get(fn () => "{$this->first_name} {$this->last_name}");
+    }
+
+    public function scopeActive(Builder $query): void
+    {
+        $query->where('active', true);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function rosterEntries(): HasMany
+    {
+        return $this->hasMany(RosterEntry::class);
+    }
+
+    public function balances(): HasMany
+    {
+        return $this->hasMany(MonthlyBalance::class);
+    }
+
+    public function requests(): HasMany
+    {
+        return $this->hasMany(StaffRequest::class);
+    }
+}

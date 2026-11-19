@@ -45,6 +45,27 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'locale' => app()->getLocale(),
+            'translations' => fn () => $this->translations(app()->getLocale()),
         ]);
+    }
+
+    /**
+     * Flat key => string map from lang/{locale}.json, shared with React's t() helper.
+     *
+     * @return array<string, string>
+     */
+    protected function translations(string $locale): array
+    {
+        $load = function () use ($locale): array {
+            $path = lang_path("$locale.json");
+
+            return is_file($path) ? json_decode(file_get_contents($path), true) : [];
+        };
+
+        // Cache in production only, so edits to lang/*.json show up immediately in development.
+        return app()->isProduction()
+            ? cache()->rememberForever("translations.$locale", $load)
+            : $load();
     }
 }
