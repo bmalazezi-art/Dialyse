@@ -6,6 +6,13 @@ export interface RosterCode {
     label: string;
     color: string;
     group: ShiftGroup;
+    active: boolean;
+}
+
+export interface RosterLocation {
+    id: number;
+    code: string;
+    name: string;
 }
 
 export interface RosterDay {
@@ -64,4 +71,5 @@ export interface RosterPageProps {
     employees: RosterEmployee[];
     coverage: DayCoverage[];
     canManage: boolean;
+    locations: RosterLocation[];
 }

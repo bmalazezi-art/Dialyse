@@ -1,7 +1,10 @@
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { Star } from 'lucide-react';
+import { Lock, Star } from 'lucide-react';
+import { createContext, useContext, useState } from 'react';
+import { CellEditor } from './cell-editor';
 import {
     type CoverageCount,
     type DayCoverage,
@@ -9,8 +12,21 @@ import {
     type RosterCode,
     type RosterDay,
     type RosterEmployee,
+    type RosterLocation,
     type RosterPageProps,
 } from './types';
+
+type OpenCell = { employeeId: number; dayIndex: number } | null;
+
+/** Present only for users who may edit (admin). */
+const EditContext = createContext<{
+    rosterId: number;
+    open: OpenCell;
+    setOpen: (cell: OpenCell) => void;
+    codes: RosterCode[];
+    locations: RosterLocation[];
+    employees: RosterEmployee[];
+} | null>(null);
 
 const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
@@ -28,72 +44,83 @@ function dayTone(day: RosterDay) {
     return '';
 }
 
-export function RosterGrid({ days, employees, codes, coverage }: RosterPageProps) {
+export function RosterGrid({ days, employees, codes, coverage, roster, canManage, locations }: RosterPageProps) {
     const { t } = useTranslation();
     const codeById = new Map(codes.map((c) => [c.id, c]));
+    const [open, setOpen] = useState<OpenCell>(null);
+    const editable = canManage && roster ? { rosterId: roster.id, open, setOpen, codes: codes.filter((c) => c.active), locations, employees } : null;
 
     return (
-        <div className="relative max-h-[calc(100vh-220px)] min-h-64 overflow-auto rounded-lg border">
-            <table
-                className="border-separate border-spacing-0 text-xs"
-                style={{ width: NAME_W + days.length * DAY_W + METRICS.length * METRIC_W, tableLayout: 'fixed' }}
-            >
-                <colgroup>
-                    <col style={{ width: NAME_W }} />
-                    {days.map((d) => (
-                        <col key={d.date} style={{ width: DAY_W }} />
-                    ))}
-                    {METRICS.map((m) => (
-                        <col key={m} style={{ width: METRIC_W }} />
-                    ))}
-                </colgroup>
-
-                <thead className="sticky top-0 z-20">
-                    <tr>
-                        <th className="bg-background sticky left-0 z-30 border-r border-b px-3 py-2 text-left font-medium">
-                            {t('roster.col.employee')}
-                        </th>
+        <EditContext.Provider value={editable}>
+            <div className="relative max-h-[calc(100vh-220px)] min-h-64 overflow-auto rounded-lg border">
+                <table
+                    className="border-separate border-spacing-0 text-xs"
+                    style={{ width: NAME_W + days.length * DAY_W + METRICS.length * METRIC_W, tableLayout: 'fixed' }}
+                >
+                    <colgroup>
+                        <col style={{ width: NAME_W }} />
                         {days.map((d) => (
-                            <th key={d.date} className={cn('bg-background border-b py-1.5 text-center font-normal', dayTone(d))}>
-                                <HeaderDay day={d} />
-                            </th>
+                            <col key={d.date} style={{ width: DAY_W }} />
                         ))}
-                        {METRICS.map((m, i) => (
-                            <th
-                                key={m}
-                                className={cn('bg-muted sticky z-30 border-b px-1 py-2 text-center leading-tight font-medium', i === 0 && 'border-l')}
-                                style={{ right: metricRight(i) }}
-                            >
-                                {t(`roster.col.${m}`)}
-                            </th>
+                        {METRICS.map((m) => (
+                            <col key={m} style={{ width: METRIC_W }} />
                         ))}
-                    </tr>
-                </thead>
+                    </colgroup>
 
-                <tbody>
-                    {employees.map((employee) => (
-                        <EmployeeRow key={employee.id} employee={employee} days={days} codeById={codeById} />
-                    ))}
-                </tbody>
+                    <thead className="sticky top-0 z-20">
+                        <tr>
+                            <th className="bg-background sticky left-0 z-30 border-r border-b px-3 py-2 text-left font-medium">
+                                {t('roster.col.employee')}
+                            </th>
+                            {days.map((d) => (
+                                <th key={d.date} className={cn('bg-background border-b py-1.5 text-center font-normal', dayTone(d))}>
+                                    <HeaderDay day={d} />
+                                </th>
+                            ))}
+                            {METRICS.map((m, i) => (
+                                <th
+                                    key={m}
+                                    className={cn(
+                                        'bg-muted sticky z-30 border-b px-1 py-2 text-center leading-tight font-medium',
+                                        i === 0 && 'border-l',
+                                    )}
+                                    style={{ right: metricRight(i) }}
+                                >
+                                    {t(`roster.col.${m}`)}
+                                </th>
+                            ))}
+                        </tr>
+                    </thead>
 
-                <tfoot className="sticky bottom-0 z-20">
-                    <tr>
-                        <th className="bg-background sticky left-0 z-30 border-t border-r px-3 py-1.5 text-left">
-                            <div className="font-semibold">{t('roster.coverage_title')}</div>
-                            <div className="text-muted-foreground font-normal">{t('roster.coverage_hint')}</div>
-                        </th>
-                        {days.map((d, i) => (
-                            <td key={d.date} className={cn('bg-background border-t px-0.5 py-1 text-center', dayTone(d))}>
-                                <CoverageCell coverage={coverage[i]} day={d} />
-                            </td>
+                    <tbody>
+                        {employees.map((employee) => (
+                            <EmployeeRow key={employee.id} employee={employee} days={days} codeById={codeById} />
                         ))}
-                        {METRICS.map((m, i) => (
-                            <td key={m} className={cn('bg-muted sticky z-30 border-t', i === 0 && 'border-l')} style={{ right: metricRight(i) }} />
-                        ))}
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
+                    </tbody>
+
+                    <tfoot className="sticky bottom-0 z-20">
+                        <tr>
+                            <th className="bg-background sticky left-0 z-30 border-t border-r px-3 py-1.5 text-left">
+                                <div className="font-semibold">{t('roster.coverage_title')}</div>
+                                <div className="text-muted-foreground font-normal">{t('roster.coverage_hint')}</div>
+                            </th>
+                            {days.map((d, i) => (
+                                <td key={d.date} className={cn('bg-background border-t px-0.5 py-1 text-center', dayTone(d))}>
+                                    <CoverageCell coverage={coverage[i]} day={d} />
+                                </td>
+                            ))}
+                            {METRICS.map((m, i) => (
+                                <td
+                                    key={m}
+                                    className={cn('bg-muted sticky z-30 border-t', i === 0 && 'border-l')}
+                                    style={{ right: metricRight(i) }}
+                                />
+                            ))}
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </EditContext.Provider>
     );
 }
 
@@ -162,6 +189,7 @@ function EmployeeRow({ employee, days, codeById }: { employee: RosterEmployee; d
             {days.map((day, i) => (
                 <td key={day.date} className={cn('group-hover:bg-muted/60 border-b p-0.5 text-center', dayTone(day))}>
                     <Cell
+                        dayIndex={i}
                         cell={employee.entries[i]}
                         code={employee.entries[i] ? codeById.get(employee.entries[i]!.code_id) : undefined}
                         employee={employee}
@@ -182,10 +210,58 @@ function EmployeeRow({ employee, days, codeById }: { employee: RosterEmployee; d
     );
 }
 
-function Cell({ cell, code, employee, day }: { cell: RosterCell | null; code?: RosterCode; employee: RosterEmployee; day: RosterDay }) {
+interface CellProps {
+    dayIndex: number;
+    cell: RosterCell | null;
+    code?: RosterCode;
+    employee: RosterEmployee;
+    day: RosterDay;
+}
+
+function Cell(props: CellProps) {
+    const edit = useContext(EditContext);
+    if (!edit) return <CellDisplay {...props} />;
+
+    const { employee, dayIndex, day, cell } = props;
+    const isOpen = edit.open?.employeeId === employee.id && edit.open.dayIndex === dayIndex;
+
+    return (
+        <Popover open={isOpen} onOpenChange={(o) => edit.setOpen(o ? { employeeId: employee.id, dayIndex } : null)}>
+            <PopoverTrigger asChild>
+                <button
+                    type="button"
+                    className={cn(
+                        'focus-visible:ring-ring inline-flex rounded outline-none focus-visible:ring-2',
+                        isOpen && 'ring-foreground ring-2',
+                    )}
+                    aria-label={`${employee.name} ${day.date}`}
+                >
+                    <CellDisplay {...props} />
+                </button>
+            </PopoverTrigger>
+            {isOpen && (
+                <PopoverContent className="w-80" side="bottom" align="center" collisionPadding={12}>
+                    <CellEditor
+                        rosterId={edit.rosterId}
+                        employee={employee}
+                        day={day}
+                        dayIndex={dayIndex}
+                        cell={cell}
+                        codes={edit.codes}
+                        locations={edit.locations}
+                        employees={edit.employees}
+                        onDone={() => edit.setOpen(null)}
+                    />
+                </PopoverContent>
+            )}
+        </Popover>
+    );
+}
+
+function CellDisplay({ cell, code, employee, day }: CellProps) {
     const { t, formatNumber } = useTranslation();
 
-    if (!cell || !code) return <span className="text-muted-foreground">·</span>;
+    if (!cell || !code) return <span className="text-muted-foreground inline-flex h-6 w-9 items-center justify-center">·</span>;
 
     const hasInfo = cell.changed || cell.note || cell.extra_hours !== 0 || cell.swapped_with;
     const isEge = cell.location === 'EGE';
@@ -199,6 +275,7 @@ function Cell({ cell, code, employee, day }: { cell: RosterCell | null; code?: R
             style={{ background: code.color }}
         >
             {code.code}
+            {cell.locked && <Lock className="absolute -bottom-1 -left-1 size-2.5 rounded-full bg-white p-px text-amber-600" />}
             {hasInfo && (
                 <span
                     className={cn(

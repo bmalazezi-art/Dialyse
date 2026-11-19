@@ -74,7 +74,7 @@ class RosterMonthView
                 'changes_after_publish' => $entries->where('changed_after_publish', true)->count(),
             ],
             'codes' => $codes->map(fn (ShiftCode $c) => [
-                'id' => $c->id, 'code' => $c->code, 'label' => $c->label, 'color' => $c->color, 'group' => $c->group->value,
+                'id' => $c->id, 'code' => $c->code, 'label' => $c->label, 'color' => $c->color, 'group' => $c->group->value, 'active' => $c->active,
             ])->values(),
             'employees' => $employees->map(fn (Employee $e) => [
                 'id' => $e->id,

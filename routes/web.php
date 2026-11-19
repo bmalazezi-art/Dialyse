@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\HolidayController;
 use App\Http\Controllers\Admin\ShiftCodeController;
 use App\Http\Controllers\Admin\StaffingRuleController;
 use App\Http\Controllers\Admin\StaffMemberController;
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\RosterController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -49,7 +50,12 @@ Route::middleware(['auth'])->group(function () {
 
         Route::post('holidays', [HolidayController::class, 'store'])->name('holidays.store');
         Route::delete('holidays/{holiday}', [HolidayController::class, 'destroy'])->name('holidays.destroy');
-        Route::get('audit-log', fn () => Inertia::render('audit-log/index'))->name('audit-log.index');
+        Route::get('audit-log', [AuditLogController::class, 'index'])->name('audit-log.index');
+
+        Route::post('roster', [RosterController::class, 'store'])->name('roster.store');
+        Route::put('roster/{roster}/cell', [RosterController::class, 'updateCell'])->name('roster.cell');
+        Route::post('roster/{roster}/swap', [RosterController::class, 'swap'])->name('roster.swap');
+        Route::post('roster/{roster}/publish', [RosterController::class, 'publish'])->name('roster.publish');
     });
 });
 

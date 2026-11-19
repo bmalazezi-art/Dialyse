@@ -120,7 +120,8 @@ class DemoRosterSeeder extends Seeder
                     }
 
                     $prefix = $group === 'early' ? 'V' : 'S';
-                    $plan[$candidate->id][$day] = [$prefix.(($slot % 3) + 1), $rule->location_id];
+                    // main unit is stored as null (default location)
+                    $plan[$candidate->id][$day] = [$prefix.(($slot % 3) + 1), $isEge ? $rule->location_id : null];
                     $worked[$candidate->id]++;
                     $weekCount[$candidate->id][$week] = ($weekCount[$candidate->id][$week] ?? 0) + 1;
                 }
