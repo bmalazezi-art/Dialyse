@@ -340,5 +340,21 @@
     "audit.reason.generated": "Generated automatically (:cells cells, :problems problems)",
     "audit.reason.published": "Roster published",
     "audit.reason.created": "Roster created",
-    "audit.reason.payout": "Overtime paid out"
+    "audit.reason.payout": "Overtime paid out",
+    "login.head": "Log in",
+    "login.title": "Log in to the duty roster",
+    "login.description": "Dialysis NSU – enter your email and password",
+    "login.email": "Email address",
+    "login.password": "Password",
+    "login.forgot": "Forgot password?",
+    "login.remember": "Stay signed in",
+    "login.submit": "Log in",
+    "forgot.title": "Forgot password",
+    "forgot.description": "Enter your email and we will send you a link to choose a new password.",
+    "forgot.submit": "Send link",
+    "forgot.back": "Or back to",
+    "forgot.login": "log in",
+    "reset.title": "New password",
+    "reset.description": "Choose your new password.",
+    "reset.submit": "Save password"
 }
