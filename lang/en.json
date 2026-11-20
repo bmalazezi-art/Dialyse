@@ -373,5 +373,16 @@
     "roster.legend_show": "Show legend",
     "roster.legend_hide": "Hide legend",
     "nav.mobile": "Main navigation",
-    "nav.more": "More"
+    "nav.more": "More",
+    "overview.absent_label": "Absent",
+    "overview.nobody_absent": "Everyone is here",
+    "overview.staffed": "Staffed",
+    "overview.understaffed": "Short",
+    "overview.running": "Running now",
+    "overview.room": "Room :room",
+    "overview.station": "Unit",
+    "overview.ege": "EGE (ground floor)",
+    "overview.week_hint": "Tap a day for details",
+    "overview.closed": "Closed",
+    "overview.closed_day": "The unit is closed on this day."
 }

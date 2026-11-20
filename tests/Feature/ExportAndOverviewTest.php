@@ -116,6 +116,11 @@ class ExportAndOverviewTest extends TestCase
             ->where('shifts.0.starts_at', '06:00')
             ->has('shifts.0.people', 2)
             ->where('shifts.0.people.0.name', 'Anna Keller') // main unit before EGE
+            ->where('shifts.0.people.0.room', 1)
+            ->where('shifts.0.people.0.trainee', false)
+            ->where('shifts.0.need', 4)          // Thursday: 2 main + 2 EGE
+            ->where('shifts.0.need_ege', 2)
+            ->where('week.3.need_early', 0)      // Sunday closed
             ->where('shifts.0.people.1.location', 'EGE')
             ->where('shifts.1.people.0.name', 'Daniel Koch')
             ->where('absent', fn ($absent) => collect($absent)->pluck('code')->sort()->values()->all() === ['AB', 'Sch']) // sick is confidential

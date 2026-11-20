@@ -383,5 +383,16 @@
     "roster.legend_show": "Legende anzeigen",
     "roster.legend_hide": "Legende ausblenden",
     "nav.mobile": "Hauptnavigation",
-    "nav.more": "Mehr"
+    "nav.more": "Mehr",
+    "overview.absent_label": "Abwesend",
+    "overview.nobody_absent": "Alle da",
+    "overview.staffed": "Besetzt",
+    "overview.understaffed": "Unterbesetzt",
+    "overview.running": "Läuft gerade",
+    "overview.room": "Saal :room",
+    "overview.station": "Station",
+    "overview.ege": "EGE (Erdgeschoss)",
+    "overview.week_hint": "Tag antippen für Details",
+    "overview.closed": "Geschlossen",
+    "overview.closed_day": "Die Station ist an diesem Tag geschlossen."
 }

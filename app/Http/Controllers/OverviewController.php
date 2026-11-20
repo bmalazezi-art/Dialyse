@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\EmployeeRole;
 use App\Enums\RosterStatus;
 use App\Enums\ShiftGroup;
 use App\Models\Holiday;
 use App\Models\RosterEntry;
 use App\Models\ShiftCode;
+use App\Models\StaffingRule;
 use App\Services\Roster\RosterMonthView;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -30,7 +32,7 @@ class OverviewController extends Controller
         $masked = RosterMonthView::maskedCode();
 
         $until = $date->addDays(6);
-        $entries = RosterEntry::with(['shiftCode', 'employee', 'location', 'roster'])
+        $entries = RosterEntry::with(['shiftCode.location', 'employee', 'location', 'roster'])
             ->whereBetween('date', [$date->toDateString(), $until->toDateString()])
             ->when($publishedOnly, fn ($q) => $q->whereHas('roster', fn ($r) => $r->where('status', RosterStatus::Published)))
             ->get()
@@ -41,6 +43,13 @@ class OverviewController extends Controller
 
         $today = $entries->get($date->toDateString(), collect());
 
+        // required staff per weekday and group, split by location (for the status tiles and week cards)
+        $rules = StaffingRule::with('location')->get();
+        $need = fn (CarbonImmutable $day, string $group, ?string $location = null) => (int) $rules
+            ->where('weekday', $day->isoWeekday())
+            ->filter(fn ($r) => $r->shift_group->value === $group && ($location === null || $r->location->code === $location))
+            ->sum('required');
+
         return Inertia::render('overview/index', [
             'date' => $date->toDateString(),
             'prevDate' => $date->subDay()->toDateString(),
@@ -50,6 +59,8 @@ class OverviewController extends Controller
             'shifts' => collect(['early', 'late'])->map(fn ($group) => [
                 'group' => $group,
                 ...$this->times($today, $group),
+                'need' => $need($date, $group),
+                'need_ege' => $need($date, $group, 'EGE'),
                 'people' => $this->people($today, $group),
             ]),
             'absent' => $today
@@ -59,7 +70,7 @@ class OverviewController extends Controller
                     ? ['name' => $this->name($e), 'code' => $masked['code'], 'label' => $masked['label'], 'color' => $masked['color']]
                     : ['name' => $this->name($e), 'code' => $e->shiftCode->code, 'label' => $e->shiftCode->label, 'color' => $e->shiftCode->color])
                 ->values(),
-            'week' => collect(range(0, 6))->map(function ($offset) use ($date, $entries, $holidays) {
+            'week' => collect(range(0, 6))->map(function ($offset) use ($date, $entries, $holidays, $need) {
                 $day = $date->addDays($offset);
                 $dayEntries = $entries->get($day->toDateString(), collect());
 
@@ -67,6 +78,8 @@ class OverviewController extends Controller
                     'date' => $day->toDateString(),
                     'weekday' => $day->isoWeekday(),
                     'holiday' => $holidays[$day->toDateString()] ?? null,
+                    'need_early' => $need($day, 'early'),
+                    'need_late' => $need($day, 'late'),
                     'early' => $this->people($dayEntries, 'early'),
                     'late' => $this->people($dayEntries, 'late'),
                 ];
@@ -85,8 +98,11 @@ class OverviewController extends Controller
                 'short' => $e->employee->first_name.' '.mb_substr($e->employee->last_name, 0, 1).'.',
                 'code' => $e->shiftCode->code,
                 'color' => $e->shiftCode->color,
-                'location' => $e->location?->code,
+                'location' => $e->location?->code ?? $e->shiftCode->location?->code,
                 'core' => $e->employee->is_core,
+                'trainee' => $e->employee->role === EmployeeRole::Trainee,
+                // room number for main-unit codes (V1 → 1); null for EGE / other
+                'room' => preg_match('/^[A-Z]+(\d)$/', $e->shiftCode->code, $m) ? (int) $m[1] : null,
             ])->values()->all();
     }
 
