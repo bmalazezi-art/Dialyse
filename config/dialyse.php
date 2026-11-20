@@ -10,6 +10,9 @@ return [
     /* Minimum rest between two shifts (German Working Hours Act: 11 h). */
     'min_rest_hours' => 11,
 
-    /* Planner: number of randomised attempts; the best plan wins. */
+    /* Planner: up to this many randomised attempts (the best plan wins) … */
     'planner_attempts' => 30,
+
+    /* … but stop after this many seconds (always at least 5 attempts), so big teams don't wait long. */
+    'planner_seconds' => 4,
 ];

@@ -20,9 +20,9 @@ composer run dev
 |---|---|
 | Admin (Stationsleitung) | admin@dialyse.test |
 | Doctor | doctor@dialyse.test |
-| Staff | first.last@dialyse.test, e.g. katrin.albrecht@dialyse.test, murat.demir@dialyse.test, monika.engel@dialyse.test, lena.pohl@dialyse.test |
+| Staff | first.last@dialyse.test, e.g. katrin.albrecht@dialyse.test (core), jana.lehmann@dialyse.test, heike.sommer@dialyse.test (50 %), lena.pohl@dialyse.test (trainee) |
 
-`php artisan migrate:fresh --seed` creates the real team (from the paper roster, `StaffSeeder`) and rosters for
+`php artisan migrate:fresh --seed` creates a fictional demo team of 25 (`StaffSeeder` – no real staff data in the repository) and rosters for
 November 2026 (published) and December 2026 (draft), both filled by the planner.
 Tests use a separate fictional team (`UserAndEmployeeSeeder`).
 

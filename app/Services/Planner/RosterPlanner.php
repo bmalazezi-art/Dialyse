@@ -95,7 +95,11 @@ class RosterPlanner
 
         $best = null;
         $attempts = max(1, (int) config('dialyse.planner_attempts'));
+        $deadline = microtime(true) + (float) config('dialyse.planner_seconds', 4);
         for ($attempt = 0; $attempt < $attempts; $attempt++) {
+            if ($attempt >= min(5, $attempts) && microtime(true) > $deadline) {
+                break; // enough attempts within the time budget
+            }
             mt_srand(1000 + $attempt);
             $plan = $this->attempt(jitter: $attempt === 0 ? 0.0 : 1.0);
             if ($best === null || $plan['score'] < $best['score']) {

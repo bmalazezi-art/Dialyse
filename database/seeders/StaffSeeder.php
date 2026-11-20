@@ -10,11 +10,12 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
- * Staff of the dialysis unit, taken from the paper roster (November 2026).
- * Spellings were read from handwriting – check them on the Employees screen.
+ * Local demo team: 25 FICTIONAL employees (no real staff data in the code base).
+ * Structure mirrors a real dialysis unit: 3 core people, mostly 100 % nurses,
+ * some part-timers (80/70/50/30 %) and 4 trainees.
  *
  * Local development only: every account uses the password "password".
- * Email = first.last@dialyse.test (umlauts without dots, e.g. monika.engel@dialyse.test).
+ * Email = first.last@dialyse.test (umlauts without dots).
  */
 class StaffSeeder extends Seeder
 {
@@ -29,25 +30,37 @@ class StaffSeeder extends Seeder
             'name' => 'Arzt Demo', 'role' => UserRole::Doctor, 'locale' => 'de', 'password' => $password, 'email_verified_at' => now(), 'activated_at' => now(),
         ]);
 
-        // [first, last, role, employment %, core, can work EGE]
+        // [first, last, role, employment %, core, can work EGE] – all names are invented
         $staff = [
-            // core staff (3 key people)
-            ['Katrin', 'Albrecht', 'nurse', 70, true, true],
+            // core staff (key experienced people)
+            ['Katrin', 'Albrecht', 'nurse', 100, true, true],
             ['Murat', 'Demir', 'nurse', 100, true, true],
-            ['Sabine', 'Vogt', 'nurse', 100, true, true], // % to confirm
-            // order of the paper roster
+            ['Sabine', 'Vogt', 'nurse', 80, true, true],
+            // 100 %
             ['Jana', 'Lehmann', 'nurse', 100, false, true],
-            ['Elif', 'Aydin', 'nurse', 100, false, true],
+            ['Elif', 'Aydın', 'nurse', 100, false, true],
             ['Tobias', 'Brandt', 'nurse', 100, false, true],
-            ['Mira', 'Kovac', 'nurse', 100, false, true],
+            ['Mira', 'Kovač', 'nurse', 100, false, true],
             ['Stefan', 'Wolff', 'nurse', 100, false, true],
             ['Leonie', 'Hartung', 'nurse', 100, false, true],
             ['Arben', 'Rexhepi', 'nurse', 100, false, true],
-            ['Nicole', 'Seidel', 'nurse', 100, false, true],
-            ['Dilara', 'Ozturk', 'trainee', 100, false, false],
-            ['Jonas', 'Ziegler', 'trainee', 100, false, false],
-            ['Finn', 'Haas', 'trainee', 100, false, false],
+            ['Nicole', 'Seidel', 'nurse', 100, false, false],
+            ['Dennis', 'Kraus', 'nurse', 100, false, true],
+            ['Aylin', 'Şahin', 'nurse', 100, false, false],
+            // part-time
             ['Monika', 'Engel', 'nurse', 80, false, true],
+            ['Patrick', 'Lorenz', 'nurse', 80, false, true],
+            ['Vesna', 'Marić', 'nurse', 80, false, false],
+            ['Claudia', 'Busch', 'nurse', 70, false, true],
+            ['Rina', 'Berisha', 'nurse', 70, false, true],
+            ['Heike', 'Sommer', 'nurse', 50, false, true],
+            ['Oliver', 'Graf', 'nurse', 50, false, false],
+            ['Ursula', 'Franke', 'nurse', 30, false, false],
+            // trainees (Azubis)
+            ['Lena', 'Pohl', 'trainee', 100, false, false],
+            ['Jonas', 'Ziegler', 'trainee', 100, false, false],
+            ['Dilara', 'Öztürk', 'trainee', 100, false, false],
+            ['Finn', 'Haas', 'trainee', 100, false, false],
         ];
 
         foreach ($staff as $i => [$first, $last, $role, $pct, $core, $ege]) {
