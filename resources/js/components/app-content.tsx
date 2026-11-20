@@ -9,7 +9,7 @@ export function AppContent({ variant = 'header', children, ...props }: AppConten
     if (variant === 'sidebar') {
         // min-w-0: lets wide content (the roster grid) scroll inside instead of stretching the page
         return (
-            <SidebarInset className="min-w-0" {...props}>
+            <SidebarInset className="min-w-0 pb-20 md:pb-0 print:pb-0" {...props}>
                 {children}
             </SidebarInset>
         );

@@ -137,7 +137,39 @@ export default function Overview({ date, prevDate, nextDate, holiday, planned, s
                             {shortDate(week[0].date)} – {shortDate(week[week.length - 1].date)}
                         </span>
                     </div>
-                    <div className="overflow-x-auto">
+                    {/* phones: one block per day */}
+                    <ul className="divide-y sm:hidden">
+                        {week.map((d) => (
+                            <li
+                                key={d.date}
+                                className={cn(
+                                    'grid gap-1 px-4 py-3 text-sm',
+                                    (d.weekday === 7 || d.holiday) && 'bg-roster-sunday',
+                                    d.weekday === 6 && 'bg-roster-saturday',
+                                )}
+                            >
+                                <div className="font-semibold">
+                                    {t(`weekday.${WEEKDAY_KEYS[d.weekday - 1]}`)}{' '}
+                                    <span className="text-muted-foreground font-normal">{shortDate(d.date)}</span>
+                                </div>
+                                {d.early.length + d.late.length === 0 ? (
+                                    <span className="text-muted-foreground">—</span>
+                                ) : (
+                                    <>
+                                        <div>
+                                            <span className="text-muted-foreground text-xs">{t('overview.shift.early')}: </span>
+                                            {names(d.early)}
+                                        </div>
+                                        <div>
+                                            <span className="text-muted-foreground text-xs">{t('overview.shift.late')}: </span>
+                                            {names(d.late)}
+                                        </div>
+                                    </>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                    <div className="hidden overflow-x-auto sm:block">
                         <table className="w-full min-w-[640px] text-sm">
                             <thead className="bg-muted/50 text-muted-foreground text-left text-xs">
                                 <tr>

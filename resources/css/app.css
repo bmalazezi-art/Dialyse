@@ -219,3 +219,10 @@
         font-size: 8px;
     }
 }
+
+/* Phones: the balance columns scroll with the days instead of staying pinned (they would cover the whole screen). */
+@media (max-width: 767px) {
+    [data-roster-scroll] .sticky[style*='right'] {
+        position: static !important;
+    }
+}

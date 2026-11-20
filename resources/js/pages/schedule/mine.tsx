@@ -93,7 +93,7 @@ export default function MySchedule(props: Props) {
                 ) : (
                     <>
                         {summary && (
-                            <div className="grid grid-cols-3 gap-3">
+                            <div className="grid grid-cols-3 gap-2 sm:gap-3">
                                 <SummaryCard label={t('schedule.hours')}>
                                     {formatNumber(summary.actual)}
                                     <span className="text-muted-foreground text-sm font-normal"> / {formatNumber(summary.target)} h</span>
@@ -206,9 +206,9 @@ export default function MySchedule(props: Props) {
 
 function SummaryCard({ label, children }: { label: string; children: React.ReactNode }) {
     return (
-        <div className="rounded-lg border p-3">
-            <div className="text-muted-foreground text-xs">{label}</div>
-            <div className="mt-1 text-lg font-semibold tabular-nums">{children}</div>
+        <div className="min-w-0 rounded-lg border p-2.5 sm:p-3">
+            <div className="text-muted-foreground truncate text-xs">{label}</div>
+            <div className="mt-1 text-base font-semibold whitespace-nowrap tabular-nums sm:text-lg">{children}</div>
         </div>
     );
 }

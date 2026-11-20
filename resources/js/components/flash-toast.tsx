@@ -20,7 +20,7 @@ export function FlashToast() {
     return (
         <div
             role="status"
-            className="bg-foreground text-background fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm shadow-lg"
+            className="bg-foreground text-background fixed right-4 bottom-20 z-50 flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm shadow-lg md:bottom-4"
         >
             <CheckCircle2 className="size-4 text-green-400" />
             {message}

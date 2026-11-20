@@ -369,5 +369,9 @@
     "auth.brand.feature_requests": "Request wishes, vacation and swaps online",
     "auth.brand.feature_changes": "Every change is visible immediately and logged",
     "auth.brand.feature_privacy": "Personal data stays protected (GDPR)",
-    "auth.brand.footer": "Only for staff of the dialysis unit. Access is set up by the unit admin."
+    "auth.brand.footer": "Only for staff of the dialysis unit. Access is set up by the unit admin.",
+    "roster.legend_show": "Show legend",
+    "roster.legend_hide": "Hide legend",
+    "nav.mobile": "Main navigation",
+    "nav.more": "More"
 }

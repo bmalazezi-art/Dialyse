@@ -379,5 +379,9 @@
     "auth.brand.feature_requests": "Wünsche, Urlaub und Diensttausch online beantragen",
     "auth.brand.feature_changes": "Änderungen sofort sichtbar und protokolliert",
     "auth.brand.feature_privacy": "Persönliche Daten bleiben geschützt (DSGVO)",
-    "auth.brand.footer": "Nur für Mitarbeitende der Station Dialyse. Den Zugang richtet die Stationsleitung ein."
+    "auth.brand.footer": "Nur für Mitarbeitende der Station Dialyse. Den Zugang richtet die Stationsleitung ein.",
+    "roster.legend_show": "Legende anzeigen",
+    "roster.legend_hide": "Legende ausblenden",
+    "nav.mobile": "Hauptnavigation",
+    "nav.more": "Mehr"
 }

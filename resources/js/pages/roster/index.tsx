@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import AppLayout from '@/layouts/app-layout';
 import { useTranslation } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import { Head, Link, router } from '@inertiajs/react';
 import { CalendarPlus, CalendarX2, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, Printer, Send, Sparkles } from 'lucide-react';
 import { useState } from 'react';
@@ -21,6 +22,7 @@ export default function RosterIndex(props: RosterPageProps) {
     const title = t('nav.roster');
     const [confirmPublish, setConfirmPublish] = useState(false);
     const [generateOpen, setGenerateOpen] = useState(false);
+    const [legendOpen, setLegendOpen] = useState(false); // phones: legend collapsed by default
     const [busy, setBusy] = useState(false);
 
     const createRoster = () => router.post(route('roster.store'), { month }, { onStart: () => setBusy(true), onFinish: () => setBusy(false) });
@@ -64,7 +66,7 @@ export default function RosterIndex(props: RosterPageProps) {
                         </Button>
                     </div>
 
-                    <div className="ml-auto flex items-center gap-2 print:hidden">
+                    <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto print:hidden">
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button variant="outline" disabled={!roster}>
@@ -114,8 +116,16 @@ export default function RosterIndex(props: RosterPageProps) {
                     </div>
                 ) : (
                     <>
-                        {/* Legend */}
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                        {/* Legend (collapsed on phones) */}
+                        <button
+                            type="button"
+                            onClick={() => setLegendOpen(!legendOpen)}
+                            className="text-primary self-start text-xs font-medium md:hidden"
+                            aria-expanded={legendOpen}
+                        >
+                            {legendOpen ? t('roster.legend_hide') : t('roster.legend_show')}
+                        </button>
+                        <div className={cn('flex-wrap items-center gap-x-4 gap-y-2 text-xs md:flex', legendOpen ? 'flex' : 'hidden')}>
                             {codes.map((c) => (
                                 <span key={c.id} className="flex items-center gap-1.5">
                                     <ShiftChip code={c.code} color={c.color} className="min-w-7 px-1 py-0 text-[11px]" />

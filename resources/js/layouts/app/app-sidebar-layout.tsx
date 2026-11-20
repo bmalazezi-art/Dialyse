@@ -3,6 +3,7 @@ import { AppShell } from '@/components/app-shell';
 import { AppSidebar } from '@/components/app-sidebar';
 import { AppSidebarHeader } from '@/components/app-sidebar-header';
 import { FlashToast } from '@/components/flash-toast';
+import { MobileNav } from '@/components/mobile-nav';
 import { type BreadcrumbItem } from '@/types';
 
 export default function AppSidebarLayout({ children, breadcrumbs = [] }: { children: React.ReactNode; breadcrumbs?: BreadcrumbItem[] }) {
@@ -14,6 +15,7 @@ export default function AppSidebarLayout({ children, breadcrumbs = [] }: { child
                 {children}
             </AppContent>
             <FlashToast />
+            <MobileNav />
         </AppShell>
     );
 }

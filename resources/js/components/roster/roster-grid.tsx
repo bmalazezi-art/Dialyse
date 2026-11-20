@@ -1,7 +1,9 @@
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { router } from '@inertiajs/react';
@@ -29,12 +31,16 @@ const EditContext = createContext<{
     codes: RosterCode[];
     locations: RosterLocation[];
     employees: RosterEmployee[];
+    /** phones: the editor opens as a full dialog instead of a popover next to the cell */
+    mobile: boolean;
 } | null>(null);
 
 const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 /* Fixed widths so the sticky columns line up (px). */
 const NAME_W = 220;
+/** narrower name column on phones, so days are visible next to it */
+const NAME_W_MOBILE = 128;
 const DAY_W = 42;
 const METRIC_W = 64;
 const METRICS = ['actual', 'target', 'balance_prev', 'paid', 'balance_new', 'vacation_left'] as const;
@@ -50,20 +56,25 @@ function dayTone(day: RosterDay) {
 export function RosterGrid({ days, employees, codes, coverage, roster, canManage, locations, showBalances }: RosterPageProps) {
     // balances (IST/SOLL/Saldo) are personal data – not sent to doctors
     const metrics = showBalances ? METRICS : [];
+    const isMobile = useIsMobile() ?? false;
+    const nameW = isMobile ? NAME_W_MOBILE : NAME_W;
     const { t } = useTranslation();
     const codeById = new Map(codes.map((c) => [c.id, c]));
     const [open, setOpen] = useState<OpenCell>(null);
-    const editable = canManage && roster ? { rosterId: roster.id, open, setOpen, codes: codes.filter((c) => c.active), locations, employees } : null;
+    const editable =
+        canManage && roster
+            ? { rosterId: roster.id, open, setOpen, codes: codes.filter((c) => c.active), locations, employees, mobile: isMobile }
+            : null;
 
     return (
         <EditContext.Provider value={editable}>
             <div data-roster-scroll className="relative max-h-[calc(100vh-220px)] min-h-64 overflow-auto rounded-lg border">
                 <table
                     className="border-separate border-spacing-0 text-xs"
-                    style={{ width: NAME_W + days.length * DAY_W + metrics.length * METRIC_W, tableLayout: 'fixed' }}
+                    style={{ width: nameW + days.length * DAY_W + metrics.length * METRIC_W, tableLayout: 'fixed' }}
                 >
                     <colgroup>
-                        <col style={{ width: NAME_W }} />
+                        <col style={{ width: nameW }} />
                         {days.map((d) => (
                             <col key={d.date} style={{ width: DAY_W }} />
                         ))}
@@ -125,6 +136,7 @@ export function RosterGrid({ days, employees, codes, coverage, roster, canManage
                     </tfoot>
                 </table>
             </div>
+            {editable && isMobile && open && <MobileCellDialog open={open} days={days} employees={employees} />}
         </EditContext.Provider>
     );
 }
@@ -243,6 +255,19 @@ function Cell(props: CellProps) {
 
     const { employee, dayIndex, day, cell } = props;
     const isOpen = edit.open?.employeeId === employee.id && edit.open.dayIndex === dayIndex;
+
+    if (edit.mobile) {
+        return (
+            <button
+                type="button"
+                onClick={() => edit.setOpen({ employeeId: employee.id, dayIndex })}
+                className={cn('inline-flex rounded outline-none', isOpen && 'ring-foreground ring-2')}
+                aria-label={`${employee.name} ${day.date}`}
+            >
+                <CellDisplay {...props} />
+            </button>
+        );
+    }
 
     return (
         <Popover open={isOpen} onOpenChange={(o) => edit.setOpen(o ? { employeeId: employee.id, dayIndex } : null)}>
@@ -448,5 +473,42 @@ function PaidCell({ employee }: { employee: RosterEmployee }) {
                 </form>
             </PopoverContent>
         </Popover>
+    );
+}
+
+/** Phones: the cell editor as a centred dialog with the full screen height available. */
+function MobileCellDialog({
+    open,
+    days,
+    employees,
+}: {
+    open: { employeeId: number; dayIndex: number };
+    days: RosterDay[];
+    employees: RosterEmployee[];
+}) {
+    const edit = useContext(EditContext)!;
+    const employee = employees.find((e) => e.id === open.employeeId);
+    const day = days[open.dayIndex];
+    if (!employee || !day) return null;
+
+    return (
+        <Dialog open onOpenChange={(o) => !o && edit.setOpen(null)}>
+            <DialogContent className="p-4">
+                <DialogTitle className="sr-only">
+                    {employee.name} · {day.date}
+                </DialogTitle>
+                <CellEditor
+                    rosterId={edit.rosterId}
+                    employee={employee}
+                    day={day}
+                    dayIndex={open.dayIndex}
+                    cell={employee.entries[open.dayIndex]}
+                    codes={edit.codes}
+                    locations={edit.locations}
+                    employees={edit.employees}
+                    onDone={() => edit.setOpen(null)}
+                />
+            </DialogContent>
+        </Dialog>
     );
 }
