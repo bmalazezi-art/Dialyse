@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Enums\RequestStatus;
+use App\Enums\RequestType;
 use App\Enums\ShiftGroup;
 use App\Http\Requests\StoreStaffRequestRequest;
 use App\Models\AuditLog;
 use App\Models\Employee;
+use App\Models\Holiday;
+use App\Models\RosterEntry;
 use App\Models\ShiftCode;
 use App\Models\StaffRequest;
 use App\Services\Requests\RequestService;
@@ -34,10 +37,17 @@ class StaffRequestController extends Controller
             return Inertia::render('requests/index', [
                 'mode' => 'admin',
                 'status' => $status,
-                'counts' => ['open' => StaffRequest::where('status', RequestStatus::Open)->count()],
+                'counts' => [
+                    'open' => StaffRequest::where('status', RequestStatus::Open)->count(),
+                    // decisions of the last 30 days
+                    'approved' => StaffRequest::where('status', RequestStatus::Approved)->where('decided_at', '>=', now()->subDays(30))->count(),
+                    'rejected' => StaffRequest::where('status', RequestStatus::Rejected)->where('decided_at', '>=', now()->subDays(30))->count(),
+                ],
                 'requests' => $requests->map(fn (StaffRequest $r) => [
                     ...$this->present($r),
                     'warnings' => $r->status === RequestStatus::Open ? $this->service->warnings($r) : [],
+                    // what the roster says today for the requested days (before → after preview)
+                    'current' => $r->status === RequestStatus::Open ? $this->currentCells($r) : [],
                 ]),
             ]);
         }
@@ -135,5 +145,45 @@ class StaffRequestController extends Controller
             'decided_at' => $r->decided_at?->toIso8601String(),
             'created_at' => $r->created_at->toIso8601String(),
         ];
+    }
+
+    /**
+     * Current roster cells of the requester (and the swap partner) on the requested days, max. 14 days.
+     *
+     * @return list<array{date: string, mine: ?array{code: string, color: string}, partner: ?array{code: string, color: string}}>
+     */
+    private function currentCells(StaffRequest $r): array
+    {
+        $end = $r->start_date->addDays(13)->min($r->end_date);
+        $ids = array_filter([$r->employee_id, $r->swap_with_employee_id]);
+        $entries = RosterEntry::with('shiftCode')->whereIn('employee_id', $ids)
+            ->whereBetween('date', [$r->start_date->toDateString(), $end->toDateString()])->get()
+            ->keyBy(fn ($e) => $e->employee_id.'|'.$e->date->toDateString());
+
+        $cell = fn (?RosterEntry $e) => $e ? ['code' => $e->shiftCode->code, 'color' => $e->shiftCode->color] : null;
+        $code = fn (string $c) => ($sc = ShiftCode::where('code', $c)->first()) ? ['code' => $sc->code, 'color' => $sc->color] : null;
+        [$vacation, $off] = [$code('U'), $code('F')];
+        $holidays = Holiday::whereBetween('date', [$r->start_date->toDateString(), $end->toDateString()])->get()
+            ->mapWithKeys(fn ($h) => [$h->date->toDateString() => true]);
+
+        $days = [];
+        for ($d = $r->start_date; $d <= $end; $d = $d->addDay()) {
+            $mine = $cell($entries->get($r->employee_id.'|'.$d->toDateString()));
+            $partner = $r->swap_with_employee_id ? $cell($entries->get($r->swap_with_employee_id.'|'.$d->toDateString())) : null;
+            $days[] = [
+                'date' => $d->toDateString(),
+                'mine' => $mine,
+                'partner' => $partner,
+                // same rules as RequestService::approve
+                'after' => match ($r->type) {
+                    RequestType::Vacation => $d->isWeekday() && ! isset($holidays[$d->toDateString()]) ? $vacation : $off,
+                    RequestType::WishOff => $off,
+                    RequestType::WishWork => $r->shiftCode ? ['code' => $r->shiftCode->code, 'color' => $r->shiftCode->color] : null,
+                    RequestType::Swap => $partner,
+                },
+            ];
+        }
+
+        return $days;
     }
 }

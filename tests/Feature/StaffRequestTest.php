@@ -164,6 +164,10 @@ class StaffRequestTest extends TestCase
 
         $this->actingAs($this->admin)->get('/requests')->assertInertia(fn (Assert $page) => $page
             ->where('counts.open', 1)
+            ->where('counts.approved', 0)
+            ->has('requests.0.current', 5)
+            ->where('requests.0.current.2.mine.code', 'V1')     // Wed 25: early shift today …
+            ->where('requests.0.current.2.after.code', 'U')     // … vacation after approval
             ->where('requests.0.vacation_days', 5)
             ->where('requests.0.warnings.0', ['type' => 'understaffed', 'date' => '2026-11-25', 'group' => 'early', 'have' => 0, 'need' => 4])
             ->where('requests.0.warnings.1', ['type' => 'vacation_exceeded', 'requested' => 5, 'left' => 2])

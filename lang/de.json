@@ -405,5 +405,15 @@
     "schedule.shifts": "Dienste im Monat",
     "schedule.off_days": ":count frei/abwesend",
     "schedule.same_spot": "Mit Ihnen in :where",
-    "schedule.elsewhere": "Gleicher Dienst, anderer Saal"
+    "schedule.elsewhere": "Gleicher Dienst, anderer Saal",
+    "request.staff_subtitle": "Wünsche, Urlaub und Tausch – die Stationsleitung entscheidet.",
+    "request.admin_subtitle": "Auswirkung auf den Dienstplan prüfen, dann genehmigen oder ablehnen.",
+    "request.stat.approved": "Genehmigt (30 Tage)",
+    "request.stat.rejected": "Abgelehnt (30 Tage)",
+    "request.filter.all": "Alle",
+    "request.add_comment": "Kommentar",
+    "request.changes": "Änderung im Dienstplan",
+    "request.submitted": "gestellt :ago",
+    "request.inbox_empty_hint": "Neue Anfragen aus dem Team erscheinen hier.",
+    "request.none_hint": "Dienstwunsch, Frei-Wunsch, Urlaub oder Tausch beantragen."
 }

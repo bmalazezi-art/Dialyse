@@ -395,5 +395,15 @@
     "schedule.shifts": "Shifts this month",
     "schedule.off_days": ":count off/absent",
     "schedule.same_spot": "With you in :where",
-    "schedule.elsewhere": "Same shift, other room"
+    "schedule.elsewhere": "Same shift, other room",
+    "request.staff_subtitle": "Wishes, vacation and swaps – the unit admin decides.",
+    "request.admin_subtitle": "Check the impact on the roster, then approve or reject.",
+    "request.stat.approved": "Approved (30 days)",
+    "request.stat.rejected": "Rejected (30 days)",
+    "request.filter.all": "All",
+    "request.add_comment": "Add comment",
+    "request.changes": "Change in the roster",
+    "request.submitted": "submitted :ago",
+    "request.inbox_empty_hint": "New requests from the team will appear here.",
+    "request.none_hint": "Request a shift wish, a day off, vacation or a swap."
 }
