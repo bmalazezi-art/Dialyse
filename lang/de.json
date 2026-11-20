@@ -442,5 +442,15 @@
     "staffing.week_total": ":count Dienste pro Woche",
     "staffing.unsaved": "Nicht gespeichert",
     "holidays.next": "als Nächstes",
-    "audit.by": "von :name"
+    "audit.by": "von :name",
+    "employees.section.account": "Anmeldung & Zugriff",
+    "employees.section.roster": "Dienstplan",
+    "employees.access_hint.staff": "Sieht den eigenen Dienstplan und stellt Anfragen.",
+    "employees.access_hint.admin": "Plant den Dienstplan und entscheidet Anfragen.",
+    "employees.access_hint.doctor": "Sieht nur den veröffentlichten Dienstplan.",
+    "employees.ege_hint": "Kann im EGE (Erdgeschoss) eingeplant werden.",
+    "employees.in_roster_locked": "Bereits eingeplant – zum Herausnehmen die Person auf inaktiv setzen.",
+    "employees.not_planned_hint": "Diese Person erhält nur einen Zugang und erscheint nicht im Dienstplan (z. B. Ärzte).",
+    "employees.unit.days": "Tage",
+    "employees.show_password": "Passwort anzeigen"
 }

@@ -432,5 +432,15 @@
     "staffing.week_total": ":count shifts per week",
     "staffing.unsaved": "Unsaved changes",
     "holidays.next": "next",
-    "audit.by": "by :name"
+    "audit.by": "by :name",
+    "employees.section.account": "Login & access",
+    "employees.section.roster": "Roster",
+    "employees.access_hint.staff": "Sees own schedule and submits requests.",
+    "employees.access_hint.admin": "Plans the roster and decides requests.",
+    "employees.access_hint.doctor": "Reads the published roster only.",
+    "employees.ege_hint": "Can be planned for the EGE (ground floor).",
+    "employees.in_roster_locked": "Already planned – to take the person out, set them inactive.",
+    "employees.not_planned_hint": "This person only gets a login and does not appear in the roster (e.g. doctors).",
+    "employees.unit.days": "days",
+    "employees.show_password": "Show password"
 }

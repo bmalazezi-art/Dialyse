@@ -1,8 +1,7 @@
-import { FormField, NativeSelect } from '@/components/form-field';
+import { FormField } from '@/components/form-field';
 import { InitialsAvatar } from '@/components/initials-avatar';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,8 +9,29 @@ import AppLayout from '@/layouts/app-layout';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Building2, Gauge, GraduationCap, Mail, MailCheck, MoreHorizontal, Pencil, Plus, Search, Star, Users } from 'lucide-react';
-import { type FormEvent, useMemo, useState } from 'react';
+import {
+    Building2,
+    CalendarDays,
+    Eye,
+    EyeOff,
+    Gauge,
+    GraduationCap,
+    KeyRound,
+    Mail,
+    MailCheck,
+    MoreHorizontal,
+    Pencil,
+    Plus,
+    Power,
+    Search,
+    Send,
+    ShieldCheck,
+    Star,
+    Stethoscope,
+    UserPlus,
+    Users,
+} from 'lucide-react';
+import { type FormEvent, type ReactNode, useMemo, useState } from 'react';
 
 type AccessRole = 'admin' | 'doctor' | 'staff';
 type EmployeeRole = 'nurse' | 'trainee';
@@ -255,6 +275,7 @@ export default function EmployeesIndex({ members, fullTimeWeeklyHours }: Props) 
                 <MemberDialog
                     key={editing === 'new' ? 'new' : editing.id}
                     member={editing === 'new' ? null : editing}
+                    fullTimeWeeklyHours={fullTimeWeeklyHours}
                     onClose={() => setEditing(null)}
                 />
             )}
@@ -400,9 +421,18 @@ function RowMenu({ member, onEdit, onInvite }: { member: Member; onEdit: () => v
     );
 }
 
-function MemberDialog({ member, onClose }: { member: Member | null; onClose: () => void }) {
-    const { t } = useTranslation();
-    const { data, setData, post, put, processing, errors } = useForm<MemberForm>(
+const PCT_PRESETS = [100, 80, 70, 50, 30];
+
+const ACCESS: { key: AccessRole; icon: typeof Users }[] = [
+    { key: 'staff', icon: Users },
+    { key: 'admin', icon: ShieldCheck },
+    { key: 'doctor', icon: Stethoscope },
+];
+
+function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member | null; fullTimeWeeklyHours: number; onClose: () => void }) {
+    const { t, formatNumber } = useTranslation();
+    const [showPassword, setShowPassword] = useState(false);
+    const { data, setData, post, put, processing, errors, isDirty } = useForm<MemberForm>(
         member
             ? {
                   ...emptyForm,
@@ -429,48 +459,133 @@ function MemberDialog({ member, onClose }: { member: Member | null; onClose: () 
         else post(route('employees.store'), options);
     };
 
+    const name = `${data.first_name} ${data.last_name}`.trim();
+    const pct = Math.min(100, Math.max(0, Number(data.employment_pct) || 0));
+    const weekly = (fullTimeWeeklyHours * pct) / 100;
+
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-                <DialogHeader>
-                    <DialogTitle>{member ? t('employees.edit') : t('employees.add')}</DialogTitle>
-                    <DialogDescription>{t('employees.dialog_hint')}</DialogDescription>
+            <DialogContent
+                className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl sm:p-0"
+                // editing: don't jump into (and select) the first name
+                onOpenAutoFocus={(e) => member && e.preventDefault()}
+            >
+                <DialogHeader className="border-b px-5 py-4 text-left sm:px-6 sm:text-left">
+                    <div className="flex items-center gap-3 pr-8">
+                        {name ? (
+                            <InitialsAvatar name={name} trainee={data.in_roster && data.role === 'trainee'} size="lg" />
+                        ) : (
+                            <span className="bg-muted text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-full">
+                                <UserPlus className="size-4" />
+                            </span>
+                        )}
+                        <div className="min-w-0">
+                            <DialogTitle className="truncate">{member ? name || t('employees.edit') : name || t('employees.add')}</DialogTitle>
+                            <DialogDescription className="truncate">{member ? t('employees.edit') : t('employees.dialog_hint')}</DialogDescription>
+                        </div>
+                    </div>
+                    {member && (
+                        <div className="flex flex-wrap gap-1.5 pt-2 text-xs">
+                            <span className={cn('rounded-full px-2 py-0.5 font-medium', accessTone[data.access_role])}>
+                                {t(`role.${data.access_role}`)}
+                            </span>
+                            {member.account_status === 'invited' && (
+                                <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                                    {t('employees.status.invited')}
+                                </span>
+                            )}
+                            {data.in_roster && (
+                                <>
+                                    <span className="bg-muted rounded-full px-2 py-0.5">{t(`employee.${data.role}`)}</span>
+                                    <span className="bg-muted rounded-full px-2 py-0.5 tabular-nums">
+                                        {pct} % · {t('employees.per_week', { hours: formatNumber(weekly, 1) })}
+                                    </span>
+                                    {data.is_core && (
+                                        <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                                            ★ {t('employees.core')}
+                                        </span>
+                                    )}
+                                    {!data.active && (
+                                        <span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5">{t('common.inactive')}</span>
+                                    )}
+                                </>
+                            )}
+                        </div>
+                    )}
                 </DialogHeader>
 
-                <form onSubmit={submit} className="grid gap-4" id="member-form">
-                    <div className="grid gap-4 sm:grid-cols-2">
-                        <FormField id="first_name" label={t('employees.field.first_name')} error={errors.first_name}>
-                            <Input id="first_name" value={data.first_name} onChange={(e) => setData('first_name', e.target.value)} required />
-                        </FormField>
-                        <FormField id="last_name" label={t('employees.field.last_name')} error={errors.last_name}>
-                            <Input id="last_name" value={data.last_name} onChange={(e) => setData('last_name', e.target.value)} required />
-                        </FormField>
-                        <FormField id="email" label={t('employees.field.email')} error={errors.email}>
-                            <Input id="email" type="email" value={data.email} onChange={(e) => setData('email', e.target.value)} required />
-                        </FormField>
-                        <FormField id="access_role" label={t('employees.field.access')} error={errors.access_role}>
-                            <NativeSelect
-                                id="access_role"
-                                value={data.access_role}
-                                onChange={(e) => setData('access_role', e.target.value as AccessRole)}
-                            >
-                                {(['staff', 'admin', 'doctor'] as const).map((r) => (
-                                    <option key={r} value={r}>
-                                        {t(`role.${r}`)}
-                                    </option>
-                                ))}
-                            </NativeSelect>
-                        </FormField>
-                        {!member && (
-                            <div className="sm:col-span-2">
-                                <CheckRow
-                                    id="send_invite"
-                                    checked={data.send_invite}
-                                    onChange={(v) => setData('send_invite', v)}
-                                    label={t('employees.field.send_invite')}
-                                    hint={t('employees.send_invite_hint')}
-                                />
+                <form onSubmit={submit} id="member-form" className="grid min-h-0 flex-1 content-start gap-7 overflow-y-auto px-5 py-5 sm:px-6">
+                    {/* Login & access */}
+                    <Section icon={KeyRound} title={t('employees.section.account')}>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <FormField id="first_name" label={t('employees.field.first_name')} error={errors.first_name}>
+                                <Input id="first_name" value={data.first_name} onChange={(e) => setData('first_name', e.target.value)} required />
+                            </FormField>
+                            <FormField id="last_name" label={t('employees.field.last_name')} error={errors.last_name}>
+                                <Input id="last_name" value={data.last_name} onChange={(e) => setData('last_name', e.target.value)} required />
+                            </FormField>
+                            <FormField id="email" label={t('employees.field.email')} error={errors.email} className="sm:col-span-2">
+                                <div className="relative">
+                                    <Mail className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                                    <Input
+                                        id="email"
+                                        type="email"
+                                        className="pl-9"
+                                        value={data.email}
+                                        onChange={(e) => setData('email', e.target.value)}
+                                        required
+                                    />
+                                </div>
+                            </FormField>
+                        </div>
+
+                        <div className="grid gap-1.5">
+                            <Label>{t('employees.field.access')}</Label>
+                            <div role="radiogroup" aria-label={t('employees.field.access')} className="grid gap-2 sm:grid-cols-3">
+                                {ACCESS.map(({ key, icon: Icon }) => {
+                                    const on = data.access_role === key;
+                                    return (
+                                        <button
+                                            key={key}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={on}
+                                            onClick={() => setData('access_role', key)}
+                                            className={cn(
+                                                'flex items-start gap-2.5 rounded-lg border p-3 text-left transition-colors',
+                                                on ? 'border-primary bg-primary/5 ring-primary/20 ring-2' : 'hover:bg-muted/50',
+                                            )}
+                                        >
+                                            <span
+                                                className={cn(
+                                                    'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md',
+                                                    on ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+                                                )}
+                                            >
+                                                <Icon className="size-4" />
+                                            </span>
+                                            <span className="min-w-0">
+                                                <span className="block text-sm font-medium">{t(`role.${key}`)}</span>
+                                                <span className="text-muted-foreground block text-xs leading-snug">
+                                                    {t(`employees.access_hint.${key}`)}
+                                                </span>
+                                            </span>
+                                        </button>
+                                    );
+                                })}
                             </div>
+                            {errors.access_role && <p className="text-sm text-red-600">{errors.access_role}</p>}
+                        </div>
+
+                        {!member && (
+                            <ToggleTile
+                                icon={Send}
+                                tone="sky"
+                                checked={data.send_invite}
+                                onChange={(v) => setData('send_invite', v)}
+                                label={t('employees.field.send_invite')}
+                                hint={t('employees.send_invite_hint')}
+                            />
                         )}
                         {(member || !data.send_invite) && (
                             <FormField
@@ -478,129 +593,326 @@ function MemberDialog({ member, onClose }: { member: Member | null; onClose: () 
                                 label={member ? t('employees.field.new_password') : t('employees.field.password')}
                                 error={errors.password}
                                 hint={member ? t('employees.password_keep') : undefined}
-                                className="sm:col-span-2"
                             >
-                                <Input
-                                    id="password"
-                                    type="password"
-                                    autoComplete="new-password"
-                                    value={data.password}
-                                    onChange={(e) => setData('password', e.target.value)}
-                                    required={!member}
-                                />
+                                <div className="relative">
+                                    <Input
+                                        id="password"
+                                        type={showPassword ? 'text' : 'password'}
+                                        autoComplete="new-password"
+                                        className="pr-10"
+                                        value={data.password}
+                                        onChange={(e) => setData('password', e.target.value)}
+                                        required={!member}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword((v) => !v)}
+                                        className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2 rounded p-1"
+                                        aria-label={t('employees.show_password')}
+                                        title={t('employees.show_password')}
+                                    >
+                                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                                    </button>
+                                </div>
                             </FormField>
                         )}
-                    </div>
+                    </Section>
 
-                    <label className="flex items-center gap-2 text-sm font-medium">
-                        <Checkbox checked={data.in_roster} disabled={member?.in_roster} onCheckedChange={(v) => setData('in_roster', v === true)} />
-                        {t('employees.field.in_roster')}
-                    </label>
-                    {errors.in_roster && <p className="text-sm text-red-600">{errors.in_roster}</p>}
+                    {/* Roster */}
+                    <Section
+                        icon={CalendarDays}
+                        title={t('employees.section.roster')}
+                        aside={
+                            <label className="flex items-center gap-2 text-sm">
+                                <span className="text-muted-foreground hidden sm:inline">{t('employees.field.in_roster')}</span>
+                                <Switch
+                                    checked={data.in_roster}
+                                    disabled={member?.in_roster}
+                                    onChange={(v) => setData('in_roster', v)}
+                                    label={t('employees.field.in_roster')}
+                                />
+                            </label>
+                        }
+                    >
+                        {errors.in_roster && <p className="text-sm text-red-600">{errors.in_roster}</p>}
+                        {!data.in_roster ? (
+                            <p className="text-muted-foreground bg-muted/40 rounded-lg border border-dashed p-4 text-sm">
+                                {t('employees.not_planned_hint')}
+                            </p>
+                        ) : (
+                            <>
+                                {member?.in_roster && <p className="text-muted-foreground -mt-2 text-xs">{t('employees.in_roster_locked')}</p>}
 
-                    {data.in_roster && (
-                        <div className="bg-muted/40 grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
-                            <FormField id="role" label={t('employees.field.role')} error={errors.role}>
-                                <NativeSelect id="role" value={data.role} onChange={(e) => setData('role', e.target.value as EmployeeRole)}>
-                                    <option value="nurse">{t('employee.nurse')}</option>
-                                    <option value="trainee">{t('employee.trainee')}</option>
-                                </NativeSelect>
-                            </FormField>
-                            <FormField id="employment_pct" label={t('employees.field.employment')} error={errors.employment_pct}>
-                                <Input
-                                    id="employment_pct"
-                                    type="number"
-                                    min={5}
-                                    max={100}
-                                    step={5}
-                                    value={data.employment_pct}
-                                    onChange={(e) => setData('employment_pct', e.target.value)}
-                                />
-                            </FormField>
-                            <FormField id="vacation_days_per_year" label={t('employees.field.vacation')} error={errors.vacation_days_per_year}>
-                                <Input
-                                    id="vacation_days_per_year"
-                                    type="number"
-                                    min={0}
-                                    max={60}
-                                    step={0.5}
-                                    value={data.vacation_days_per_year}
-                                    onChange={(e) => setData('vacation_days_per_year', e.target.value)}
-                                />
-                            </FormField>
-                            <FormField
-                                id="opening_balance"
-                                label={t('employees.field.opening_balance')}
-                                error={errors.opening_balance}
-                                hint={t('employees.opening_balance_hint')}
-                            >
-                                <Input
-                                    id="opening_balance"
-                                    type="number"
-                                    step={0.25}
-                                    value={data.opening_balance}
-                                    onChange={(e) => setData('opening_balance', e.target.value)}
-                                />
-                            </FormField>
-                            <div className="grid gap-2 sm:col-span-2">
-                                <CheckRow
-                                    id="is_core"
-                                    checked={data.is_core}
-                                    onChange={(v) => setData('is_core', v)}
-                                    label={t('employees.field.core')}
-                                    hint={t('employees.core_hint')}
-                                />
-                                <CheckRow
-                                    id="can_work_ege"
-                                    checked={data.can_work_ege}
-                                    onChange={(v) => setData('can_work_ege', v)}
-                                    label={t('employees.field.ege')}
-                                />
-                                <CheckRow
-                                    id="active"
-                                    checked={data.active}
-                                    onChange={(v) => setData('active', v)}
-                                    label={t('employees.field.active')}
-                                    hint={t('employees.active_hint')}
-                                />
-                            </div>
-                        </div>
-                    )}
+                                <div className="grid gap-1.5">
+                                    <Label>{t('employees.field.role')}</Label>
+                                    <div
+                                        role="radiogroup"
+                                        aria-label={t('employees.field.role')}
+                                        className="bg-muted inline-flex w-full rounded-lg p-1 sm:w-auto sm:justify-self-start"
+                                    >
+                                        {(
+                                            [
+                                                ['nurse', Users],
+                                                ['trainee', GraduationCap],
+                                            ] as const
+                                        ).map(([key, Icon]) => (
+                                            <button
+                                                key={key}
+                                                type="button"
+                                                role="radio"
+                                                aria-checked={data.role === key}
+                                                onClick={() => setData('role', key)}
+                                                className={cn(
+                                                    'flex flex-1 items-center justify-center gap-2 rounded-md px-4 py-1.5 text-sm font-medium transition-colors sm:flex-none',
+                                                    data.role === key ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                                                )}
+                                            >
+                                                <Icon className="size-4" />
+                                                {t(`employee.${key}`)}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {errors.role && <p className="text-sm text-red-600">{errors.role}</p>}
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <div className="flex items-end justify-between gap-3">
+                                        <Label htmlFor="employment_pct">{t('employees.field.employment')}</Label>
+                                        <span className="text-muted-foreground text-xs tabular-nums">
+                                            ≈ {t('employees.per_week', { hours: formatNumber(weekly, 1) })}
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        {PCT_PRESETS.map((p) => (
+                                            <button
+                                                key={p}
+                                                type="button"
+                                                onClick={() => setData('employment_pct', p)}
+                                                className={cn(
+                                                    'h-9 min-w-14 rounded-md border px-3 text-sm font-medium tabular-nums transition-colors',
+                                                    Number(data.employment_pct) === p
+                                                        ? 'border-primary bg-primary text-primary-foreground'
+                                                        : 'hover:bg-muted/60',
+                                                )}
+                                            >
+                                                {p} %
+                                            </button>
+                                        ))}
+                                        <Suffix unit="%" className="w-24">
+                                            <Input
+                                                id="employment_pct"
+                                                type="number"
+                                                min={5}
+                                                max={100}
+                                                step={5}
+                                                className="pr-8 tabular-nums"
+                                                value={data.employment_pct}
+                                                onChange={(e) => setData('employment_pct', e.target.value)}
+                                            />
+                                        </Suffix>
+                                    </div>
+                                    <div className="bg-muted h-1.5 overflow-hidden rounded-full">
+                                        <div className="bg-primary h-full rounded-full transition-all" style={{ width: `${pct}%` }} />
+                                    </div>
+                                    {errors.employment_pct && <p className="text-sm text-red-600">{errors.employment_pct}</p>}
+                                </div>
+
+                                <div className="grid items-start gap-4 sm:grid-cols-2">
+                                    <FormField
+                                        id="vacation_days_per_year"
+                                        label={t('employees.field.vacation')}
+                                        error={errors.vacation_days_per_year}
+                                    >
+                                        <Suffix unit={t('employees.unit.days')}>
+                                            <Input
+                                                id="vacation_days_per_year"
+                                                type="number"
+                                                min={0}
+                                                max={60}
+                                                step={0.5}
+                                                className="pr-14 tabular-nums"
+                                                value={data.vacation_days_per_year}
+                                                onChange={(e) => setData('vacation_days_per_year', e.target.value)}
+                                            />
+                                        </Suffix>
+                                    </FormField>
+                                    <FormField
+                                        id="opening_balance"
+                                        label={t('employees.field.opening_balance')}
+                                        error={errors.opening_balance}
+                                        hint={t('employees.opening_balance_hint')}
+                                    >
+                                        <Suffix unit="h">
+                                            <Input
+                                                id="opening_balance"
+                                                type="number"
+                                                step={0.25}
+                                                className={cn(
+                                                    'pr-8 tabular-nums',
+                                                    Number(data.opening_balance) > 0 && 'text-emerald-700 dark:text-emerald-400',
+                                                    Number(data.opening_balance) < 0 && 'text-red-600',
+                                                )}
+                                                value={data.opening_balance}
+                                                onChange={(e) => setData('opening_balance', e.target.value)}
+                                            />
+                                        </Suffix>
+                                    </FormField>
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <ToggleTile
+                                        icon={Star}
+                                        tone="amber"
+                                        checked={data.is_core}
+                                        onChange={(v) => setData('is_core', v)}
+                                        label={t('employees.field.core')}
+                                        hint={t('employees.core_hint')}
+                                    />
+                                    <ToggleTile
+                                        icon={Building2}
+                                        tone="sky"
+                                        checked={data.can_work_ege}
+                                        onChange={(v) => setData('can_work_ege', v)}
+                                        label={t('employees.field.ege')}
+                                        hint={t('employees.ege_hint')}
+                                    />
+                                    <ToggleTile
+                                        icon={Power}
+                                        tone="emerald"
+                                        checked={data.active}
+                                        onChange={(v) => setData('active', v)}
+                                        label={t('employees.field.active')}
+                                        hint={t('employees.active_hint')}
+                                    />
+                                </div>
+                            </>
+                        )}
+                    </Section>
                 </form>
 
-                <DialogFooter>
-                    <Button variant="outline" onClick={onClose} type="button">
-                        {t('common.cancel')}
-                    </Button>
-                    <Button type="submit" form="member-form" disabled={processing}>
-                        {t('common.save')}
-                    </Button>
-                </DialogFooter>
+                <footer className="bg-muted/30 flex items-center justify-between gap-3 border-t px-5 py-3 sm:px-6">
+                    <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
+                        {isDirty && (
+                            <>
+                                <span className="size-1.5 shrink-0 rounded-full bg-amber-500" />
+                                <span className="truncate">{t('staffing.unsaved')}</span>
+                            </>
+                        )}
+                    </span>
+                    <div className="flex shrink-0 gap-2">
+                        <Button variant="outline" onClick={onClose} type="button">
+                            {t('common.cancel')}
+                        </Button>
+                        <Button type="submit" form="member-form" disabled={processing || (member !== null && !isDirty)}>
+                            {t('common.save')}
+                        </Button>
+                    </div>
+                </footer>
             </DialogContent>
         </Dialog>
     );
 }
 
-function CheckRow({
-    id,
+function Section({ icon: Icon, title, aside, children }: { icon: typeof Users; title: string; aside?: ReactNode; children: ReactNode }) {
+    return (
+        <section className="grid gap-4">
+            <div className="flex items-center justify-between gap-3 border-b pb-2">
+                <h3 className="flex items-center gap-2 text-sm font-semibold">
+                    <Icon className="text-primary size-4" />
+                    {title}
+                </h3>
+                {aside}
+            </div>
+            {children}
+        </section>
+    );
+}
+
+function Suffix({ unit, className, children }: { unit: string; className?: string; children: ReactNode }) {
+    return (
+        <div className={cn('relative', className)}>
+            {children}
+            <span className="text-muted-foreground pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm">{unit}</span>
+        </div>
+    );
+}
+
+function Switch({ checked, onChange, disabled, label }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
+    return (
+        <button
+            type="button"
+            role="switch"
+            aria-checked={checked}
+            aria-label={label}
+            disabled={disabled}
+            onClick={() => onChange(!checked)}
+            className="disabled:cursor-not-allowed disabled:opacity-60"
+        >
+            <SwitchTrack checked={checked} />
+        </button>
+    );
+}
+
+function SwitchTrack({ checked }: { checked: boolean }) {
+    return (
+        <span
+            className={cn('relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors', checked ? 'bg-primary' : 'bg-input')}
+        >
+            <span
+                className={cn(
+                    'bg-background inline-block size-4 rounded-full shadow transition-transform',
+                    checked ? 'translate-x-4.5' : 'translate-x-0.5',
+                )}
+            />
+        </span>
+    );
+}
+
+const TONES = {
+    amber: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+    sky: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+    emerald: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+};
+
+function ToggleTile({
+    icon: Icon,
+    tone,
     checked,
     onChange,
     label,
     hint,
 }: {
-    id: string;
+    icon: typeof Users;
+    tone: keyof typeof TONES;
     checked: boolean;
     onChange: (v: boolean) => void;
     label: string;
     hint?: string;
 }) {
     return (
-        <div className="flex items-start gap-2">
-            <Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} className="mt-0.5" />
-            <div>
-                <Label htmlFor={id}>{label}</Label>
-                {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
-            </div>
-        </div>
+        <button
+            type="button"
+            role="switch"
+            aria-checked={checked}
+            onClick={() => onChange(!checked)}
+            className={cn(
+                'focus-visible:ring-ring/50 flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors outline-none focus-visible:ring-[3px]',
+                checked ? 'bg-background border-primary/30' : 'bg-muted/30 hover:bg-muted/50',
+            )}
+        >
+            <span
+                className={cn(
+                    'flex size-8 shrink-0 items-center justify-center rounded-md',
+                    checked ? TONES[tone] : 'bg-muted text-muted-foreground',
+                )}
+            >
+                <Icon className="size-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{label}</span>
+                {hint && <span className="text-muted-foreground block text-xs leading-snug">{hint}</span>}
+            </span>
+            <SwitchTrack checked={checked} />
+        </button>
     );
 }
