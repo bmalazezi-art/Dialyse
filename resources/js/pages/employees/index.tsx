@@ -1,14 +1,16 @@
 import { FormField, NativeSelect } from '@/components/form-field';
+import { InitialsAvatar } from '@/components/initials-avatar';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Mail, Pencil, Plus, Search, Star } from 'lucide-react';
+import { Building2, Gauge, GraduationCap, Mail, MailCheck, MoreHorizontal, Pencil, Plus, Search, Star, Users } from 'lucide-react';
 import { type FormEvent, useMemo, useState } from 'react';
 
 type AccessRole = 'admin' | 'doctor' | 'staff';
@@ -77,167 +79,176 @@ const accessTone: Record<AccessRole, string> = {
     staff: 'bg-muted text-muted-foreground',
 };
 
+type Filter = 'all' | 'core' | 'nurse' | 'trainee' | 'part_time' | 'ege' | 'accounts' | 'inactive';
+
+const FILTERS: { key: Filter; test: (m: Member) => boolean }[] = [
+    { key: 'all', test: (m) => m.in_roster && m.active },
+    { key: 'core', test: (m) => m.in_roster && m.active && m.is_core },
+    { key: 'nurse', test: (m) => m.in_roster && m.active && m.role === 'nurse' },
+    { key: 'trainee', test: (m) => m.in_roster && m.active && m.role === 'trainee' },
+    { key: 'part_time', test: (m) => m.in_roster && m.active && (m.employment_pct ?? 100) < 100 },
+    { key: 'ege', test: (m) => m.in_roster && m.active && m.can_work_ege },
+    { key: 'accounts', test: (m) => !m.in_roster },
+    { key: 'inactive', test: (m) => m.in_roster && !m.active },
+];
+
 export default function EmployeesIndex({ members, fullTimeWeeklyHours }: Props) {
     const { t, formatNumber } = useTranslation();
     const [query, setQuery] = useState('');
-    const [showInactive, setShowInactive] = useState(false);
+    const [filter, setFilter] = useState<Filter>('all');
     const [editing, setEditing] = useState<Member | 'new' | null>(null);
+
+    const team = members.filter((m) => m.in_roster && m.active);
+    const fte = team.reduce((sum, m) => sum + (m.employment_pct ?? 0) / 100, 0);
+    const invited = members.filter((m) => m.account_status === 'invited').length;
 
     const visible = useMemo(() => {
         const q = query.trim().toLowerCase();
-        return members.filter(
-            (m) => (showInactive || m.active) && (q === '' || `${m.first_name} ${m.last_name} ${m.email}`.toLowerCase().includes(q)),
-        );
-    }, [members, query, showInactive]);
+        const test = FILTERS.find((f) => f.key === filter)!.test;
+        return members.filter((m) => test(m) && (q === '' || `${m.first_name} ${m.last_name} ${m.email}`.toLowerCase().includes(q)));
+    }, [members, query, filter]);
+
+    const invite = (m: Member) => {
+        if (confirm(t('employees.confirm_invite', { email: m.email }))) router.post(route('employees.invite', m.id), {}, { preserveScroll: true });
+    };
 
     const title = t('nav.employees');
 
     return (
         <AppLayout breadcrumbs={[{ title, href: '/employees' }]}>
             <Head title={title} />
-            <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                <div className="flex flex-wrap items-center gap-3">
-                    <h1 className="mr-auto text-xl font-semibold tracking-tight">{title}</h1>
-                    <label className="relative">
-                        <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
-                        <Input
-                            value={query}
-                            onChange={(e) => setQuery(e.target.value)}
-                            placeholder={t('employees.search')}
-                            className="w-56 pl-8"
-                            aria-label={t('employees.search')}
-                        />
-                    </label>
-                    <label className="flex items-center gap-2 text-sm">
-                        <Checkbox checked={showInactive} onCheckedChange={(v) => setShowInactive(v === true)} />
-                        {t('employees.show_inactive')}
-                    </label>
+            <div className="flex flex-1 flex-col gap-5 p-4 md:p-6">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+                        <p className="text-muted-foreground text-sm">{t('employees.subtitle')}</p>
+                    </div>
                     <Button onClick={() => setEditing('new')}>
                         <Plus /> {t('employees.add')}
                     </Button>
                 </div>
 
-                <div className="overflow-x-auto rounded-lg border">
-                    <table className="w-full min-w-[900px] text-sm">
-                        <thead className="bg-muted/50 text-muted-foreground text-left text-xs">
+                {/* Team at a glance */}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-6">
+                    <Stat icon={Users} label={t('employees.stat.team')} value={team.length} />
+                    <Stat
+                        icon={Gauge}
+                        label={t('employees.stat.fte')}
+                        value={formatNumber(fte, 1)}
+                        hint={t('employees.stat.fte_hint', { hours: formatNumber(fte * fullTimeWeeklyHours, 0) })}
+                    />
+                    <Stat icon={Star} label={t('employees.stat.core')} value={team.filter((m) => m.is_core).length} />
+                    <Stat icon={GraduationCap} label={t('employees.stat.trainees')} value={team.filter((m) => m.role === 'trainee').length} />
+                    <Stat icon={Building2} label={t('employees.stat.ege')} value={team.filter((m) => m.can_work_ege).length} />
+                    <Stat icon={MailCheck} label={t('employees.stat.invited')} value={invited} highlight={invited > 0} />
+                </div>
+
+                {/* Filters + search */}
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap gap-1.5">
+                        {FILTERS.map(({ key, test }) => {
+                            const n = members.filter(test).length;
+                            if (n === 0 && key !== 'all') return null;
+                            return (
+                                <button
+                                    key={key}
+                                    type="button"
+                                    onClick={() => setFilter(key)}
+                                    className={cn(
+                                        'rounded-full border px-3 py-1 text-sm transition-colors',
+                                        filter === key ? 'bg-foreground text-background border-foreground' : 'hover:bg-muted',
+                                    )}
+                                >
+                                    {t(`employees.filter.${key}`)} <span className="opacity-60">{n}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <label className="relative ml-auto w-full sm:w-64">
+                        <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+                        <Input
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            placeholder={t('employees.search')}
+                            className="pl-8"
+                            aria-label={t('employees.search')}
+                        />
+                    </label>
+                </div>
+
+                {/* Desktop table */}
+                <div className="hidden overflow-x-auto rounded-xl border md:block">
+                    <table className="w-full text-sm">
+                        <thead className="text-muted-foreground border-b text-left text-[11px] tracking-wide uppercase">
                             <tr>
-                                <th className="px-3 py-2.5 font-medium">{t('employees.col.name')}</th>
-                                <th className="px-3 py-2.5 font-medium">{t('employees.col.role')}</th>
-                                <th className="px-3 py-2.5 font-medium">{t('employees.col.employment')}</th>
-                                <th className="px-3 py-2.5 text-right font-medium">{t('employees.col.weekly_hours')}</th>
-                                <th className="px-3 py-2.5 text-right font-medium">{t('employees.col.vacation')}</th>
-                                <th className="px-3 py-2.5 text-right font-medium">{t('employees.col.opening_balance')}</th>
-                                <th className="px-3 py-2.5 font-medium">{t('employees.col.planning')}</th>
-                                <th className="px-3 py-2.5 font-medium">{t('employees.col.access')}</th>
-                                <th className="px-3 py-2.5" />
+                                <th className="px-4 py-2.5 font-medium">{t('employees.col.name')}</th>
+                                <th className="px-4 py-2.5 font-medium">{t('employees.col.employment')}</th>
+                                <th className="hidden px-4 py-2.5 text-right font-medium xl:table-cell">{t('employees.col.vacation')}</th>
+                                <th className="hidden px-4 py-2.5 text-right font-medium xl:table-cell">{t('employees.col.opening_balance')}</th>
+                                <th className="px-4 py-2.5 font-medium">{t('employees.col.planning')}</th>
+                                <th className="w-12 px-2 py-2.5" />
                             </tr>
                         </thead>
                         <tbody className="divide-y">
                             {visible.map((m) => (
-                                <tr key={m.id} className={cn('hover:bg-muted/30', !m.active && 'opacity-50')}>
-                                    <td className="px-3 py-2">
-                                        <div className="font-medium">
-                                            {m.first_name} {m.last_name}
-                                        </div>
-                                        <div className="text-muted-foreground text-xs">{m.email}</div>
+                                <tr
+                                    key={m.id}
+                                    onClick={() => setEditing(m)}
+                                    className={cn('hover:bg-muted/40 cursor-pointer', !m.active && 'opacity-50')}
+                                >
+                                    <td className="px-4 py-3">
+                                        <PersonCell member={m} />
                                     </td>
-                                    <td className="px-3 py-2">
-                                        {m.role ? (
-                                            <span
-                                                className={cn(
-                                                    'rounded px-1.5 py-0.5 text-xs font-medium',
-                                                    m.role === 'trainee'
-                                                        ? 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300'
-                                                        : 'bg-primary/10 text-primary',
-                                                )}
-                                            >
-                                                {t(`employee.${m.role}`)}
-                                            </span>
+                                    <td className="px-4 py-3">
+                                        {m.employment_pct !== null ? (
+                                            <Employment pct={m.employment_pct} hours={(fullTimeWeeklyHours * m.employment_pct) / 100} />
                                         ) : (
-                                            <span className="text-muted-foreground text-xs">{t('employees.not_in_roster')}</span>
+                                            <span className="text-muted-foreground">—</span>
                                         )}
                                     </td>
-                                    <td className="px-3 py-2">
-                                        {m.employment_pct !== null && (
-                                            <div className="flex items-center gap-2">
-                                                <span className="w-10 tabular-nums">{m.employment_pct}%</span>
-                                                <span className="bg-muted h-1.5 w-16 overflow-hidden rounded-full">
-                                                    <span className="bg-primary block h-full" style={{ width: `${m.employment_pct}%` }} />
-                                                </span>
-                                            </div>
-                                        )}
+                                    <td className="hidden px-4 py-3 text-right tabular-nums xl:table-cell">
+                                        {m.vacation_days_per_year !== null
+                                            ? t('employees.days', { count: formatNumber(m.vacation_days_per_year) })
+                                            : '—'}
                                     </td>
-                                    <td className="px-3 py-2 text-right tabular-nums">
-                                        {m.employment_pct !== null && `${formatNumber((fullTimeWeeklyHours * m.employment_pct) / 100)} h`}
+                                    <td className="hidden px-4 py-3 text-right tabular-nums xl:table-cell">
+                                        <Balance value={m.opening_balance} />
                                     </td>
-                                    <td className="px-3 py-2 text-right tabular-nums">
-                                        {m.vacation_days_per_year !== null && t('employees.days', { count: formatNumber(m.vacation_days_per_year) })}
+                                    <td className="px-4 py-3">
+                                        <Badges member={m} />
                                     </td>
-                                    <td
-                                        className={cn(
-                                            'px-3 py-2 text-right tabular-nums',
-                                            (m.opening_balance ?? 0) > 0 && 'text-balance-positive',
-                                            (m.opening_balance ?? 0) < 0 && 'text-balance-negative',
-                                        )}
-                                    >
-                                        {m.opening_balance !== null && `${m.opening_balance > 0 ? '+' : ''}${formatNumber(m.opening_balance, 2)} h`}
-                                    </td>
-                                    <td className="px-3 py-2">
-                                        <div className="flex gap-1">
-                                            {m.is_core && (
-                                                <span
-                                                    title={t('employees.core_hint')}
-                                                    className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                                                >
-                                                    <Star className="size-3 fill-current" /> {t('employees.core')}
-                                                </span>
-                                            )}
-                                            {m.can_work_ege && (
-                                                <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300">
-                                                    EGE
-                                                </span>
-                                            )}
-                                        </div>
-                                    </td>
-                                    <td className="px-3 py-2">
-                                        <span className={cn('rounded px-1.5 py-0.5 text-xs font-medium', accessTone[m.access_role])}>
-                                            {t(`role.${m.access_role}`)}
-                                        </span>
-                                        {m.account_status === 'invited' && (
-                                            <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-                                                {t('employees.status.invited')}
-                                            </span>
-                                        )}
-                                    </td>
-                                    <td className="px-3 py-2 text-right whitespace-nowrap">
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() =>
-                                                confirm(t('employees.confirm_invite', { email: m.email })) &&
-                                                router.post(route('employees.invite', m.id), {}, { preserveScroll: true })
-                                            }
-                                            title={m.account_status === 'active' ? t('employees.send_reset') : t('employees.send_invite')}
-                                            aria-label={m.account_status === 'active' ? t('employees.send_reset') : t('employees.send_invite')}
-                                        >
-                                            <Mail />
-                                        </Button>
-                                        <Button variant="ghost" size="sm" onClick={() => setEditing(m)} aria-label={t('common.edit')}>
-                                            <Pencil />
-                                        </Button>
+                                    <td className="px-2 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                                        <RowMenu member={m} onEdit={() => setEditing(m)} onInvite={() => invite(m)} />
                                     </td>
                                 </tr>
                             ))}
-                            {visible.length === 0 && (
-                                <tr>
-                                    <td colSpan={9} className="text-muted-foreground px-3 py-8 text-center">
-                                        {t('common.no_results')}
-                                    </td>
-                                </tr>
-                            )}
                         </tbody>
                     </table>
+                    {visible.length === 0 && <p className="text-muted-foreground px-4 py-10 text-center text-sm">{t('common.no_results')}</p>}
                 </div>
+
+                {/* Phone cards */}
+                <ul className="grid gap-2 md:hidden">
+                    {visible.map((m) => (
+                        <li key={m.id} className={cn('rounded-xl border p-3', !m.active && 'opacity-50')}>
+                            <div className="flex items-start gap-2">
+                                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setEditing(m)}>
+                                    <PersonCell member={m} />
+                                </button>
+                                <RowMenu member={m} onEdit={() => setEditing(m)} onInvite={() => invite(m)} />
+                            </div>
+                            {m.in_roster && (
+                                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                                    {m.employment_pct !== null && (
+                                        <Employment pct={m.employment_pct} hours={(fullTimeWeeklyHours * m.employment_pct) / 100} />
+                                    )}
+                                    <Badges member={m} />
+                                </div>
+                            )}
+                        </li>
+                    ))}
+                    {visible.length === 0 && <li className="text-muted-foreground py-10 text-center text-sm">{t('common.no_results')}</li>}
+                </ul>
             </div>
 
             {editing !== null && (
@@ -248,6 +259,144 @@ export default function EmployeesIndex({ members, fullTimeWeeklyHours }: Props) 
                 />
             )}
         </AppLayout>
+    );
+}
+
+function Stat({
+    icon: Icon,
+    label,
+    value,
+    hint,
+    highlight = false,
+}: {
+    icon: React.ElementType;
+    label: string;
+    value: React.ReactNode;
+    hint?: string;
+    highlight?: boolean;
+}) {
+    return (
+        <div
+            className={cn('min-w-0 rounded-xl border p-3', highlight && 'border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/40')}
+        >
+            <div className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
+                <Icon className="size-3.5 shrink-0" /> <span className="truncate">{label}</span>
+            </div>
+            <div className="mt-1 text-xl font-semibold tabular-nums">{value}</div>
+            {hint && <div className="text-muted-foreground truncate text-[11px]">{hint}</div>}
+        </div>
+    );
+}
+
+function PersonCell({ member: m }: { member: Member }) {
+    const { t } = useTranslation();
+    const name = `${m.first_name} ${m.last_name}`;
+    return (
+        <div className="flex min-w-0 items-center gap-3">
+            <InitialsAvatar name={name} trainee={m.role === 'trainee'} size="lg" />
+            <div className="min-w-0">
+                <div className="flex items-center gap-1.5 font-medium">
+                    <span className="truncate">{name}</span>
+                    {m.is_core && <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-400" aria-label={t('employees.core')} />}
+                </div>
+                <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
+                    <span className="truncate">{m.email}</span>
+                    {m.account_status === 'invited' && (
+                        <span className="shrink-0 rounded bg-amber-100 px-1.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                            {t('employees.status.invited')}
+                        </span>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function Employment({ pct, hours }: { pct: number; hours: number }) {
+    const { t, formatNumber } = useTranslation();
+    return (
+        <div className="flex items-center gap-2.5">
+            <span className="relative inline-flex size-8 shrink-0 items-center justify-center">
+                <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90">
+                    <circle cx="18" cy="18" r="15" fill="none" className="stroke-muted" strokeWidth="4" />
+                    <circle
+                        cx="18"
+                        cy="18"
+                        r="15"
+                        fill="none"
+                        className="stroke-primary"
+                        strokeWidth="4"
+                        strokeLinecap="round"
+                        strokeDasharray={`${(pct / 100) * 94.2} 94.2`}
+                    />
+                </svg>
+                <span className="text-[9px] font-semibold tabular-nums">{pct}</span>
+            </span>
+            <span className="leading-tight">
+                <span className="block font-medium whitespace-nowrap tabular-nums">{pct} %</span>
+                <span className="text-muted-foreground block text-xs whitespace-nowrap tabular-nums">
+                    {t('employees.per_week', { hours: formatNumber(hours) })}
+                </span>
+            </span>
+        </div>
+    );
+}
+
+function Balance({ value }: { value: number | null }) {
+    const { formatNumber } = useTranslation();
+    if (value === null) return <span className="text-muted-foreground">—</span>;
+    if (value === 0) return <span className="text-muted-foreground">0 h</span>;
+    return (
+        <span className={cn('font-medium', value > 0 ? 'text-balance-positive' : 'text-balance-negative')}>
+            {value > 0 ? '+' : ''}
+            {formatNumber(value, 2)} h
+        </span>
+    );
+}
+
+function Badges({ member: m }: { member: Member }) {
+    const { t } = useTranslation();
+    return (
+        <div className="flex flex-wrap gap-1">
+            {m.role && (
+                <span
+                    className={cn(
+                        'rounded px-1.5 py-0.5 text-xs font-medium',
+                        m.role === 'trainee' ? 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300' : 'bg-primary/10 text-primary',
+                    )}
+                >
+                    {t(`employee.${m.role}`)}
+                </span>
+            )}
+            {m.can_work_ege && (
+                <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300">EGE</span>
+            )}
+            {m.access_role !== 'staff' && (
+                <span className={cn('rounded px-1.5 py-0.5 text-xs font-medium', accessTone[m.access_role])}>{t(`role.${m.access_role}`)}</span>
+            )}
+            {!m.active && <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-xs">{t('common.inactive')}</span>}
+        </div>
+    );
+}
+
+function RowMenu({ member, onEdit, onInvite }: { member: Member; onEdit: () => void; onInvite: () => void }) {
+    const { t } = useTranslation();
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label={t('employees.actions')}>
+                    <MoreHorizontal />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={onEdit}>
+                    <Pencil /> {t('common.edit')}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onInvite}>
+                    <Mail /> {member.account_status === 'active' ? t('employees.send_reset') : t('employees.send_invite')}
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
