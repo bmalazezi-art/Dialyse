@@ -116,8 +116,20 @@ class RosterPlannerTest extends TestCase
         }
     }
 
+    public function test_without_top_up_every_main_shift_has_exactly_the_minimum(): void
+    {
+        app(RosterPlanner::class)->generate($this->roster);
+
+        $main = Location::where('code', 'MAIN')->value('id');
+        $teams = $this->shifts()->filter(fn ($e) => ($e->location_id ?? $e->shiftCode->location_id ?? $main) === $main)
+            ->groupBy(fn ($e) => $e->date->toDateString().'|'.$e->shiftCode->group->value);
+        $this->assertNotEmpty($teams);
+        $this->assertTrue($teams->every(fn ($team) => $team->count() === config('dialyse.main_staffing')));
+    }
+
     public function test_part_timers_work_evenly_and_reach_their_target(): void
     {
+        config(['dialyse.planner_top_up' => true]); // fill everyone up to their target hours
         app(RosterPlanner::class)->generate($this->roster);
 
         $employees = Employee::orderBy('sort')->get();

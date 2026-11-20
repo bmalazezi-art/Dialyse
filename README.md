@@ -36,7 +36,7 @@ The active locale comes from `users.locale` (`SetLocale` middleware).
 - Early shift 06:00–14:20, late shift 11:00–19:20. V1–V3 / S1–S3 = room 1–3.
 - Closed on Sundays.
 - EGE: Mon/Wed/Fri 2 early + 2 late, Tue/Thu/Sat 2 early.
-- Main unit: 5 early + 5 late, rooms 2 + 1 + 2 (room 1: 2, room 2: 1, room 3: 2); extra people go to the emptiest room.
+- Main unit: 5 early + 5 late, rooms 2 + 1 + 2 (room 1: 2, room 2: 1, room 3: 2); exactly 5 per shift by default (people may end the month with minus hours); `DIALYSE_PLANNER_TOP_UP=true` adds extra people until everyone reaches their target hours.
 - "Always in EGE" (employee setting): the person is only planned in the EGE (demo: Sabine Vogt, 70 %).
 - The balance (Saldo) carries over month to month; it is fixed when the month is published.
 - Core staff (5 key people) are marked with the "Core" flag on the Employees screen.

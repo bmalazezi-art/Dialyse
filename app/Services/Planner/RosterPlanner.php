@@ -31,7 +31,8 @@ use Illuminate\Support\Facades\DB;
  *     work evenly every week instead of 5 days one week and 0 the next.
  *
  * Soft goals (scored)
- *  - Everyone gets close to their target hours (SOLL) for the month, spread over the weeks.
+ *  - Shifts are shared fairly: whoever is furthest below their target hours (SOLL) gets the next one.
+ *    Every shift gets exactly its minimum; extra people only with config dialyse.planner_top_up.
  *  - Late shifts and Saturdays are shared fairly relative to employment %.
  *  - Shifts come in short blocks (early→early) rather than zig-zag.
  *
@@ -312,10 +313,12 @@ class RosterPlanner
             }
         }
 
-        // Top-up: give people still below their target extra shifts in the main unit,
+        // Optional top-up (off by default: the unit works with exactly the minimum, e.g. 5 per shift):
+        // give people still below their target extra shifts in the main unit,
         // on the days with the fewest people, as long as all hard rules hold.
+        $topUp = (bool) config('dialyse.planner_top_up');
         foreach ($this->employees as $id => $e) {
-            if ($this->emp[$id]['ege_only']) {
+            if (! $topUp || $this->emp[$id]['ege_only']) {
                 continue; // top-up shifts are in the main unit
             }
             while ($count[$id] < $this->need[$id]) {

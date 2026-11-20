@@ -18,4 +18,10 @@ return [
 
     /* Default minimum staffing of the main unit per early / late shift (seeded; the admin can change it later). */
     'main_staffing' => (int) env('DIALYSE_MAIN_STAFFING', 5),
+
+    /*
+     * false: every shift gets exactly its minimum (e.g. 5) – people may end the month below their target hours.
+     * true: the planner adds extra people to the main unit until everyone reaches their target hours.
+     */
+    'planner_top_up' => (bool) env('DIALYSE_PLANNER_TOP_UP', false),
 ];
