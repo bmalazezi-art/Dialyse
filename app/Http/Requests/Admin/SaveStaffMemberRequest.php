@@ -42,6 +42,7 @@ class SaveStaffMemberRequest extends FormRequest
             'is_core' => ['boolean'],
             'can_work_ege' => ['boolean'],
             'ege_only' => ['boolean'],
+            'can_do_pd' => ['boolean'],
             'active' => ['boolean'],
         ];
     }

@@ -16,7 +16,7 @@ class Employee extends Model
 
     protected $fillable = [
         'user_id', 'first_name', 'last_name', 'role', 'employment_pct',
-        'is_core', 'can_work_ege', 'ege_only', 'vacation_days_per_year', 'opening_balance', 'active', 'sort',
+        'is_core', 'can_work_ege', 'ege_only', 'can_do_pd', 'vacation_days_per_year', 'opening_balance', 'active', 'sort',
     ];
 
     protected function casts(): array
@@ -27,6 +27,7 @@ class Employee extends Model
             'is_core' => 'boolean',
             'can_work_ege' => 'boolean',
             'ege_only' => 'boolean',
+            'can_do_pd' => 'boolean',
             'vacation_days_per_year' => 'decimal:1',
             'opening_balance' => 'decimal:2',
             'active' => 'boolean',

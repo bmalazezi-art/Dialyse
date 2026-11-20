@@ -56,6 +56,7 @@ class UserAndEmployeeSeeder extends Seeder
                 'employment_pct' => $pct,
                 'is_core' => $core,
                 'can_work_ege' => $ege,
+                'can_do_pd' => $ege, // test team: every EGE nurse is also PD-qualified
                 'vacation_days_per_year' => round(30 * $pct / 100, 1),
                 'sort' => $i,
             ]);

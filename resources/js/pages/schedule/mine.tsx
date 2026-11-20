@@ -81,7 +81,16 @@ interface Props extends RequestFormOptions {
     firstWeekday: number;
     published: boolean;
     days: Day[];
-    summary: { actual: number; target: number; balance_new: number; vacation_left: number } | null;
+    summary: {
+        actual: number;
+        target: number;
+        target_days: number;
+        daily_hours: number;
+        balance_prev: number;
+        paid: number;
+        balance_new: number;
+        vacation_left: number;
+    } | null;
     firstName: string;
     vacationTotal: number;
     next: NextShift | null;
@@ -165,6 +174,13 @@ export default function MySchedule(props: Props) {
                                         <Sub> / {formatNumber(summary.target)} h</Sub>
                                     </Value>
                                     <Bar pct={(summary.actual / (summary.target || 1)) * 100} className="bg-primary" />
+                                    <p className="text-muted-foreground mt-1.5 text-xs">
+                                        {t('balance.target_formula', {
+                                            days: summary.target_days,
+                                            hours: formatNumber(summary.daily_hours, 2),
+                                            total: formatNumber(summary.target, 2),
+                                        })}
+                                    </p>
                                 </Tile>
                                 <Tile icon={summary.balance_new < 0 ? TrendingDown : TrendingUp} label={t('schedule.balance')}>
                                     <Value
@@ -176,7 +192,21 @@ export default function MySchedule(props: Props) {
                                         {summary.balance_new > 0 ? '+' : ''}
                                         {formatNumber(summary.balance_new, 2)} h
                                     </Value>
-                                    <p className="text-muted-foreground mt-1 text-xs">{t('schedule.end_of_month')}</p>
+                                    <p className="text-muted-foreground mt-1 text-xs">
+                                        {t('balance.diff_formula', {
+                                            actual: formatNumber(summary.actual, 2),
+                                            target: formatNumber(summary.target, 2),
+                                            diff: `${summary.actual - summary.target > 0 ? '+' : ''}${formatNumber(summary.actual - summary.target, 2)}`,
+                                        })}
+                                    </p>
+                                    {(summary.balance_prev !== 0 || summary.paid !== 0) && (
+                                        <p className="text-muted-foreground text-xs">
+                                            {t('balance.carry_formula', {
+                                                prev: `${summary.balance_prev > 0 ? '+' : ''}${formatNumber(summary.balance_prev, 2)}`,
+                                                paid: formatNumber(summary.paid, 2),
+                                            })}
+                                        </p>
+                                    )}
                                 </Tile>
                                 <Tile icon={Palmtree} label={t('schedule.vacation_left')}>
                                     <Value>

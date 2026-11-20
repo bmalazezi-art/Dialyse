@@ -65,6 +65,8 @@ class StaffSeeder extends Seeder
 
         // people who only ever work in the EGE
         $egeOnly = ['Sabine Vogt'];
+        // qualified for peritoneal dialysis (EGE on Tue / Thu / Sat)
+        $pd = ['Sabine Vogt', 'Elif Aydın', 'Arben Rexhepi', 'Monika Engel', 'Rina Berisha', 'Heike Sommer'];
 
         foreach ($staff as $i => [$first, $last, $role, $pct, $core, $ege]) {
             $user = User::updateOrCreate(['email' => Str::slug("$first $last", '.').'@dialyse.test'], [
@@ -79,6 +81,7 @@ class StaffSeeder extends Seeder
                 'is_core' => $core,
                 'can_work_ege' => $ege,
                 'ege_only' => in_array("$first $last", $egeOnly, true),
+                'can_do_pd' => in_array("$first $last", $pd, true),
                 'vacation_days_per_year' => round(30 * $pct / 100, 1),
                 'sort' => $i,
             ]);

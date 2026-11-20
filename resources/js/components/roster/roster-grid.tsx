@@ -179,13 +179,31 @@ function EmployeeRow({
             ? ({} as Record<(typeof METRICS)[number], React.ReactNode>)
             : {
                   actual: formatNumber(employee.actual ?? 0, 2),
-                  target: formatNumber(employee.target ?? 0, 2),
+                  target: (
+                      <span
+                          className="cursor-help underline decoration-dotted underline-offset-2"
+                          title={t('balance.target_formula', {
+                              days: employee.target_days ?? 0,
+                              hours: formatNumber(employee.daily_hours ?? 0, 2),
+                              total: formatNumber(employee.target ?? 0, 2),
+                          })}
+                      >
+                          {formatNumber(employee.target ?? 0, 2)}
+                      </span>
+                  ),
                   balance_prev: signed(employee.balance_prev ?? 0),
                   paid: <PaidCell employee={employee} />,
                   balance_new: (
                       <span
+                          title={t('balance.new_formula', {
+                              prev: signed(employee.balance_prev ?? 0),
+                              actual: formatNumber(employee.actual ?? 0, 2),
+                              target: formatNumber(employee.target ?? 0, 2),
+                              paid: formatNumber(employee.paid ?? 0, 2),
+                              total: signed(employee.balance_new ?? 0),
+                          })}
                           className={cn(
-                              'font-semibold',
+                              'cursor-help font-semibold',
                               (employee.balance_new ?? 0) > 0 && 'text-balance-positive',
                               (employee.balance_new ?? 0) < 0 && 'text-balance-negative',
                           )}

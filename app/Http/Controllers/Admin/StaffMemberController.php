@@ -120,6 +120,7 @@ class StaffMemberController extends Controller
             // "always EGE" implies "can work in EGE"
             'can_work_ege' => $request->boolean('can_work_ege') || $request->boolean('ege_only'),
             'ege_only' => $request->boolean('ege_only'),
+            'can_do_pd' => $request->boolean('can_do_pd'),
             'active' => $request->boolean('active', true),
         ];
     }
@@ -148,6 +149,7 @@ class StaffMemberController extends Controller
             'is_core' => (bool) $employee?->is_core,
             'can_work_ege' => (bool) $employee?->can_work_ege,
             'ege_only' => (bool) $employee?->ege_only,
+            'can_do_pd' => (bool) $employee?->can_do_pd,
             'active' => $employee?->active ?? true,
             'sort' => $employee?->sort ?? PHP_INT_MAX,
         ];

@@ -24,7 +24,8 @@ use Illuminate\Support\Facades\DB;
  *     and – in "fill empty" mode – every existing cell.
  *  2. Fill the minimum staffing per day / location / shift (staffing_rules).
  *  3. EGE only for employees with "can work in EGE" (never trainees); people marked "always EGE"
- *     are planned in the EGE only, never in the main unit.
+ *     are planned in the EGE only, never in the main unit. On peritoneal dialysis days (Tue / Thu / Sat)
+ *     the EGE only gets PD-qualified staff.
  *  4. Every early and every late shift of a day gets at least one core staff member.
  *  5. At least 11 h rest between shifts (no early shift after a late shift).
  *  6. Shifts per calendar week ≤ the employment % allows (100 % → 5, 80 % → 4 …), so part-timers
@@ -56,7 +57,7 @@ class RosterPlanner
     /** @var array<int, list<array{location: int, group: string, required: int, ege: bool}>> day index => slots */
     private array $slots;
 
-    /** @var array<int, array{core: bool, ege: bool, ege_only: bool, cap: int, pct: int, trainee: bool}> plain copies of hot employee attributes */
+    /** @var array<int, array{core: bool, ege: bool, ege_only: bool, pd: bool, cap: int, pct: int, trainee: bool}> plain copies of hot employee attributes */
     private array $emp = [];
 
     /** @var array<string, bool> "prevCodeId:nextCodeId" => rest ok */
@@ -160,7 +161,8 @@ class RosterPlanner
         $this->slots = [];
         foreach ($this->days as $i => $d) {
             $this->slots[$i] = $rules->where('weekday', $d->isoWeekday())
-                ->map(fn ($r) => ['location' => $r->location_id, 'group' => $r->shift_group->value, 'required' => $r->required, 'ege' => $r->location_id === $this->egeId])
+                ->map(fn ($r) => ['location' => $r->location_id, 'group' => $r->shift_group->value, 'required' => $r->required, 'ege' => $r->location_id === $this->egeId,
+                    'pd' => $r->location_id === $this->egeId && in_array($d->isoWeekday(), (array) config('dialyse.pd_weekdays'), true)])
                 // EGE first (smaller pool), early before late
                 ->sortBy(fn ($s) => ($s['ege'] ? 0 : 2) + ($s['group'] === 'early' ? 0 : 1))
                 ->values()->all();
@@ -173,6 +175,7 @@ class RosterPlanner
                 'core' => $e->is_core,
                 'ege' => ($e->can_work_ege || $e->ege_only) && $e->role !== EmployeeRole::Trainee,
                 'ege_only' => $e->ege_only && $e->role !== EmployeeRole::Trainee,
+                'pd' => $e->can_do_pd && $e->role !== EmployeeRole::Trainee,
                 'cap' => Rules::weeklyCap($e->employment_pct),
                 'pct' => $e->employment_pct,
                 'trainee' => $e->role === EmployeeRole::Trainee,
@@ -213,7 +216,9 @@ class RosterPlanner
             // Spread over weeks proportionally to the open days the person is still available.
             $available = [];
             foreach ($this->days as $i => $d) {
-                $open = $employee->ege_only ? in_array(true, array_column($this->slots[$i], 'ege'), true) : $this->slots[$i] !== [];
+                $open = $employee->ege_only
+                    ? collect($this->slots[$i])->contains(fn ($s) => $s['ege'] && (! $s['pd'] || $employee->can_do_pd))
+                    : $this->slots[$i] !== [];
                 if ($open && ! isset($this->fixed[$employee->id][$i])) {
                     $available[$this->weekOf[$i]] = ($available[$this->weekOf[$i]] ?? 0) + 1;
                 }
@@ -405,6 +410,9 @@ class RosterPlanner
             $p = $this->emp[$id];
             if ($slot['ege'] ? ! $p['ege'] : $p['ege_only']) {
                 continue;
+            }
+            if (($slot['pd'] ?? false) && ! $p['pd']) {
+                continue; // peritoneal dialysis: qualified staff only
             }
             if (($week[$id][$w] ?? 0) >= $p['cap'] + $relax) {
                 continue;

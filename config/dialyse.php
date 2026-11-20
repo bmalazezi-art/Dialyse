@@ -23,5 +23,11 @@ return [
      * false: every shift gets exactly its minimum (e.g. 5) – people may end the month below their target hours.
      * true: the planner adds extra people to the main unit until everyone reaches their target hours.
      */
+    /* Weekdays (ISO, 1 = Monday) with peritoneal dialysis in the EGE: only PD-qualified staff work there. */
+    'pd_weekdays' => [2, 4, 6],
+
+    /* Wish days off ("Wunschfrei") each person may request per month. */
+    'wish_off_per_month' => 2,
+
     'planner_top_up' => (bool) env('DIALYSE_PLANNER_TOP_UP', false),
 ];

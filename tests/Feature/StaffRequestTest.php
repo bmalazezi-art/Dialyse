@@ -72,6 +72,38 @@ class StaffRequestTest extends TestCase
         $this->submit(['type' => 'vacation', 'start_date' => '2026-11-20', 'end_date' => '2027-01-31'])->assertSessionHasErrors('end_date');
     }
 
+    public function test_at_most_two_wish_days_off_per_month(): void
+    {
+        $this->submit(['type' => 'wish_off', 'start_date' => '2026-12-04'])->assertSessionHasNoErrors();
+        $this->submit(['type' => 'wish_off', 'start_date' => '2026-12-11'])->assertSessionHasNoErrors();
+        // a third day in December is refused, January is fine
+        $this->submit(['type' => 'wish_off', 'start_date' => '2026-12-18'])->assertSessionHasErrors('end_date');
+        $this->submit(['type' => 'wish_off', 'start_date' => '2027-01-08', 'end_date' => '2027-01-09'])->assertSessionHasNoErrors();
+        $this->submit(['type' => 'wish_off', 'start_date' => '2027-01-15'])->assertSessionHasErrors('end_date');
+        $this->assertSame(3, StaffRequest::count());
+    }
+
+    public function test_generate_lists_and_approves_selected_wishes(): void
+    {
+        $this->submit(['type' => 'wish_off', 'start_date' => '2026-12-04'])->assertSessionHasNoErrors();
+        $this->actingAs($this->daniel->user)->post('/requests', ['type' => 'wish_off', 'start_date' => '2026-12-05'])->assertSessionHasNoErrors();
+        [$annaWish, $danielWish] = StaffRequest::orderBy('id')->get();
+        $roster = Roster::create(['year' => 2026, 'month' => 12]);
+
+        $this->actingAs($this->admin)->get('/roster?month=2026-12')
+            ->assertInertia(fn (Assert $page) => $page->has('openWishes', 2)->where('openWishes.0.employee', 'Anna Keller'));
+
+        config(['dialyse.planner_attempts' => 2]);
+        $this->actingAs($this->admin)->post(route('roster.generate', $roster), ['mode' => 'replace', 'approve' => [$annaWish->id]])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('approved', $annaWish->fresh()->status->value);
+        $this->assertSame('open', $danielWish->fresh()->status->value);
+        $cell = RosterEntry::where(['employee_id' => $this->anna->id, 'date' => '2026-12-04'])->first();
+        $this->assertSame('F', $cell->shiftCode->code);
+        $this->assertTrue($cell->locked);
+    }
+
     public function test_others_cannot_withdraw_or_decide(): void
     {
         $this->submit(['type' => 'wish_off', 'start_date' => '2026-11-20']);

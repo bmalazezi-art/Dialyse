@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\RequestStatus;
+use App\Enums\RequestType;
 use App\Enums\RosterStatus;
 use App\Enums\ShiftGroup;
 use App\Http\Requests\UpdateRosterCellRequest;
@@ -11,13 +13,16 @@ use App\Models\Location;
 use App\Models\MonthlyBalance;
 use App\Models\OvertimePayout;
 use App\Models\Roster;
+use App\Models\StaffRequest;
 use App\Services\Planner\ReplacementFinder;
 use App\Services\Planner\RosterChecker;
 use App\Services\Planner\RosterPlanner;
+use App\Services\Requests\RequestService;
 use App\Services\Roster\BalanceCalculator;
 use App\Services\Roster\RosterEditor;
 use App\Services\Roster\RosterMonthView;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -48,7 +53,34 @@ class RosterController extends Controller
             // rule check of the current roster (admin only)
             'problems' => $roster ? $checker->check($roster) : [],
             'locations' => Location::orderBy('id')->get(['id', 'code', 'name']),
+            // open wishes of this month, shown (and approved) before generating
+            'openWishes' => $canManage ? $this->openWishes($month) : [],
         ]);
+    }
+
+    /** @return Builder<StaffRequest> */
+    private function openWishQuery(CarbonImmutable $month): Builder
+    {
+        return StaffRequest::with(['employee', 'shiftCode'])
+            ->where('status', RequestStatus::Open)
+            ->whereIn('type', [RequestType::WishOff, RequestType::WishWork, RequestType::Vacation])
+            ->where('start_date', '<=', $month->endOfMonth()->toDateString())
+            ->where('end_date', '>=', $month->startOfMonth()->toDateString());
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function openWishes(CarbonImmutable $month): array
+    {
+        return $this->openWishQuery($month)->orderBy('start_date')->get()
+            ->map(fn (StaffRequest $r) => [
+                'id' => $r->id,
+                'type' => $r->type->value,
+                'employee' => $r->employee->first_name.' '.$r->employee->last_name,
+                'start_date' => $r->start_date->toDateString(),
+                'end_date' => $r->end_date->toDateString(),
+                'code' => $r->shiftCode?->code,
+                'message' => $r->message,
+            ])->values()->all();
     }
 
     /** Create an empty draft roster for a month. */
@@ -114,15 +146,23 @@ class RosterController extends Controller
     }
 
     /** Automatic planning of a draft roster. */
-    public function generate(Request $request, Roster $roster, RosterPlanner $planner): RedirectResponse
+    public function generate(Request $request, Roster $roster, RosterPlanner $planner, RequestService $requests): RedirectResponse
     {
-        $mode = $request->validate([
+        $validated = $request->validate([
             'mode' => ['required', Rule::in([RosterPlanner::MODE_REPLACE, RosterPlanner::MODE_FILL_EMPTY])],
-        ])['mode'];
+            'approve' => ['array'],
+            'approve.*' => ['integer'],
+        ]);
+        $mode = $validated['mode'];
 
         if ($roster->isPublished()) {
             return back()->withErrors(['generate' => __('errors.generate_published')]);
         }
+
+        // Approve the selected wishes first: they become locked cells that the planner keeps.
+        $month = CarbonImmutable::create($roster->year, $roster->month, 1);
+        $this->openWishQuery($month)->whereIn('id', $validated['approve'] ?? [])->get()
+            ->each(fn (StaffRequest $wish) => $requests->approve($wish, $request->user(), null));
 
         $result = $planner->generate($roster, $mode);
 

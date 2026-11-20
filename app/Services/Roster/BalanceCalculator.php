@@ -22,7 +22,7 @@ class BalanceCalculator
 {
     /**
      * @param  Collection<int, Employee>  $employees
-     * @return array<int, array{actual: float, target: float, paid: float, balance_prev: float, balance_new: float, vacation_left: float}>
+     * @return array<int, array{actual: float, target: float, target_days: int, daily_hours: float, paid: float, balance_prev: float, balance_new: float, vacation_left: float}>
      */
     public function forMonth(int $year, int $month, Collection $employees): array
     {
@@ -61,6 +61,9 @@ class BalanceCalculator
             $result[$employee->id] = [
                 'actual' => $actual,
                 'target' => $targetHours,
+                // for the explanation "22 working days × 8 h = 176 h"
+                'target_days' => $current[$employee->id]['target_days'],
+                'daily_hours' => round(WorkTime::dailyHours($employee), 2),
                 'paid' => $paid,
                 'balance_prev' => $prev,
                 'balance_new' => round($prev + $actual - $targetHours - $paid, 2),
@@ -71,7 +74,7 @@ class BalanceCalculator
         return $result;
     }
 
-    /** @return array<int, array{actual: float, target: float, paid: float}> */
+    /** @return array<int, array{actual: float, target: float, target_days: int, paid: float}> */
     private function monthTotals(int $year, int $month, Collection $employees): array
     {
         $start = CarbonImmutable::create($year, $month, 1);
@@ -97,6 +100,7 @@ class BalanceCalculator
             }
             $totals[$employee->id] = [
                 'actual' => $actual,
+                'target_days' => max(0, WorkTime::workingDays($year, $month, $holidays) - $unpaidDays),
                 'target' => round(max(0, WorkTime::targetHours($employee, $year, $month, $holidays) - $unpaidDays * WorkTime::dailyHours($employee)), 2),
                 'paid' => (float) ($paid[$employee->id] ?? 0),
             ];

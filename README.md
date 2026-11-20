@@ -37,6 +37,9 @@ The active locale comes from `users.locale` (`SetLocale` middleware).
 - Closed on Sundays.
 - EGE: Mon/Wed/Fri 2 early + 2 late, Tue/Thu/Sat 2 early.
 - Main unit: 5 early + 5 late, rooms 2 + 1 + 2 (room 1: 2, room 2: 1, room 3: 2); exactly 5 per shift by default (people may end the month with minus hours); `DIALYSE_PLANNER_TOP_UP=true` adds extra people until everyone reaches their target hours.
+- Peritoneal dialysis: EGE on Tue/Thu/Sat only with staff marked "Peritoneal dialysis (PD)" (`dialyse.pd_weekdays`).
+- Wish days off: at most 2 per person and month (`dialyse.wish_off_per_month`). Open wishes are listed in the generate dialog; ticked ones are approved first and stay fixed.
+- SOLL = working days (Mon–Fri without holidays) × daily hours, e.g. 22 × 8 h = 176 h; shown as a tooltip in the roster and on "My schedule".
 - "Always in EGE" (employee setting): the person is only planned in the EGE (demo: Sabine Vogt, 70 %).
 - The balance (Saldo) carries over month to month; it is fixed when the month is published.
 - Core staff (5 key people) are marked with the "Core" flag on the Employees screen.

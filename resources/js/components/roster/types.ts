@@ -44,6 +44,8 @@ export interface RosterEmployee {
     // null for read-only viewers (balances are not shared with them)
     actual: number | null;
     target: number | null;
+    target_days: number | null;
+    daily_hours: number | null;
     /** overtime paid out this month ("davon bezahlt") */
     paid: number | null;
     paid_note: string | null;
@@ -78,4 +80,5 @@ export interface RosterPageProps {
     locations: RosterLocation[];
     showBalances: boolean;
     problems: import('./checks-panel').Problem[];
+    openWishes: import('./generate-dialog').OpenWish[];
 }

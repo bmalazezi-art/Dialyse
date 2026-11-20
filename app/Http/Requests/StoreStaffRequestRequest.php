@@ -67,6 +67,29 @@ class StoreStaffRequestRequest extends FormRequest
                 $validator->errors()->add('swap_with_employee_id', __('errors.swap_self'));
             }
 
+            // "Wunschfrei": at most N days per month (open + approved requests count)
+            if ($this->input('type') === RequestType::WishOff->value) {
+                $limit = (int) config('dialyse.wish_off_per_month');
+                $perMonth = [];
+                $existing = StaffRequest::where('employee_id', $employee->id)
+                    ->where('type', RequestType::WishOff)
+                    ->whereIn('status', [RequestStatus::Open, RequestStatus::Approved])
+                    ->where('end_date', '>=', $start->startOfMonth()->toDateString())
+                    ->where('start_date', '<=', $end->endOfMonth()->toDateString())
+                    ->get();
+                foreach ([...$existing->map(fn ($r) => [$r->start_date, $r->end_date]), [$start, $end]] as [$from, $to]) {
+                    for ($d = CarbonImmutable::parse($from); $d <= $to; $d = $d->addDay()) {
+                        $perMonth[$d->format('Y-m')] = ($perMonth[$d->format('Y-m')] ?? 0) + 1;
+                    }
+                }
+                for ($d = $start->startOfMonth(); $d <= $end; $d = $d->addMonth()) {
+                    if (($perMonth[$d->format('Y-m')] ?? 0) > $limit) {
+                        $validator->errors()->add('end_date', __('errors.wish_off_limit', ['count' => $limit, 'month' => $d->locale(app()->getLocale())->isoFormat('MMMM YYYY')]));
+                        break;
+                    }
+                }
+            }
+
             $overlaps = StaffRequest::where('employee_id', $employee->id)
                 ->where('status', RequestStatus::Open)
                 ->where('start_date', '<=', $end->toDateString())

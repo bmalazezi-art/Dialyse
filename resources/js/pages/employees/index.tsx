@@ -12,6 +12,7 @@ import { Head, router, useForm } from '@inertiajs/react';
 import {
     Building2,
     CalendarDays,
+    Droplets,
     Eye,
     EyeOff,
     Gauge,
@@ -53,6 +54,7 @@ interface Member {
     is_core: boolean;
     can_work_ege: boolean;
     ege_only: boolean;
+    can_do_pd: boolean;
     active: boolean;
 }
 
@@ -76,6 +78,7 @@ type MemberForm = {
     is_core: boolean;
     can_work_ege: boolean;
     ege_only: boolean;
+    can_do_pd: boolean;
     active: boolean;
 };
 
@@ -94,6 +97,7 @@ const emptyForm: MemberForm = {
     is_core: false,
     can_work_ege: false,
     ege_only: false,
+    can_do_pd: false,
     active: true,
 };
 
@@ -398,6 +402,11 @@ function Badges({ member: m }: { member: Member }) {
                     {m.ege_only ? t('employees.badge.ege_only') : 'EGE'}
                 </span>
             )}
+            {m.can_do_pd && (
+                <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-800 dark:bg-violet-950 dark:text-violet-300">
+                    PD
+                </span>
+            )}
             {m.access_role !== 'staff' && (
                 <span className={cn('rounded px-1.5 py-0.5 text-xs font-medium', accessTone[m.access_role])}>{t(`role.${m.access_role}`)}</span>
             )}
@@ -454,6 +463,7 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                   is_core: member.is_core,
                   can_work_ege: member.can_work_ege,
                   ege_only: member.ege_only,
+                  can_do_pd: member.can_do_pd,
                   active: member.active,
               }
             : emptyForm,
@@ -786,12 +796,14 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                                         icon={Building2}
                                         tone="sky"
                                         checked={data.can_work_ege}
-                                        onChange={(v) => setData((d) => ({ ...d, can_work_ege: v, ege_only: v && d.ege_only }))}
+                                        onChange={(v) =>
+                                            setData((d) => ({ ...d, can_work_ege: v, ege_only: v && d.ege_only, can_do_pd: v && d.can_do_pd }))
+                                        }
                                         label={t('employees.field.ege')}
                                         hint={t('employees.ege_hint')}
                                     />
                                     {data.can_work_ege && data.role === 'nurse' && (
-                                        <div className="border-l-2 border-sky-200 pl-3 dark:border-sky-900">
+                                        <div className="grid gap-2 border-l-2 border-sky-200 pl-3 dark:border-sky-900">
                                             <ToggleTile
                                                 icon={MapPin}
                                                 tone="sky"
@@ -799,6 +811,14 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                                                 onChange={(v) => setData('ege_only', v)}
                                                 label={t('employees.field.ege_only')}
                                                 hint={t('employees.ege_only_hint')}
+                                            />
+                                            <ToggleTile
+                                                icon={Droplets}
+                                                tone="sky"
+                                                checked={data.can_do_pd}
+                                                onChange={(v) => setData('can_do_pd', v)}
+                                                label={t('employees.field.pd')}
+                                                hint={t('employees.pd_hint')}
                                             />
                                         </div>
                                     )}

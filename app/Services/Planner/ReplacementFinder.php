@@ -65,6 +65,9 @@ class ReplacementFinder
             if ($isEge && (! $employee->can_work_ege || $employee->role === EmployeeRole::Trainee)) {
                 continue;
             }
+            if ($isEge && ! $employee->can_do_pd && in_array($date->isoWeekday(), (array) config('dialyse.pd_weekdays'), true)) {
+                continue; // peritoneal dialysis day: PD-qualified only
+            }
             if (! $isEge && $employee->ege_only) {
                 continue; // only ever works in the EGE
             }

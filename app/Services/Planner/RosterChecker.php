@@ -22,6 +22,7 @@ use Illuminate\Support\Collection;
  *  rest          – less than 11 h between two shifts (late → early next day)
  *  not_ege       – someone in EGE who is not set up for it
  *  ege_only      – someone marked "always EGE" planned in the main unit
+ *  not_pd        – someone in the EGE on a peritoneal dialysis day without the PD qualification
  *  week_overload – more shifts in a week than the employment % allows
  *  only_trainees – a location/shift staffed only by trainees (no qualified nurse)
  */
@@ -80,9 +81,13 @@ class RosterChecker
                     $problems[] = ['type' => 'rest', 'date' => $next->date->toDateString(), 'employee' => $this->name($employee),
                         'from' => $entry->shiftCode->code, 'to' => $next->shiftCode->code];
                 }
-                $inEge = $entry->location_id && $entry->location_id !== $mainId && $locations[$entry->location_id]->code === 'EGE';
+                $locationId = $entry->location_id ?? $entry->shiftCode->location_id;
+                $inEge = $locationId && $locationId !== $mainId && $locations[$locationId]->code === 'EGE';
                 if ($inEge && ! $employee->can_work_ege && ! $employee->ege_only) {
                     $problems[] = ['type' => 'not_ege', 'date' => $entry->date->toDateString(), 'employee' => $this->name($employee)];
+                }
+                if ($inEge && ! $employee->can_do_pd && in_array($entry->date->isoWeekday(), (array) config('dialyse.pd_weekdays'), true)) {
+                    $problems[] = ['type' => 'not_pd', 'date' => $entry->date->toDateString(), 'employee' => $this->name($employee)];
                 }
                 if (! $inEge && $employee->ege_only && in_array($entry->shiftCode->group, [ShiftGroup::Early, ShiftGroup::Late], true)) {
                     $problems[] = ['type' => 'ege_only', 'date' => $entry->date->toDateString(), 'employee' => $this->name($employee)];

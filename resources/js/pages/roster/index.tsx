@@ -92,6 +92,14 @@ export default function RosterIndex(props: RosterPageProps) {
                         {canManage && roster?.status === 'draft' && (
                             <Button variant="secondary" onClick={() => setGenerateOpen(true)} disabled={busy}>
                                 <Sparkles /> {t('generate.button')}
+                                {props.openWishes.length > 0 && (
+                                    <span
+                                        className="bg-primary text-primary-foreground ml-0.5 rounded-full px-1.5 text-[11px] leading-5 tabular-nums"
+                                        title={t('generate.wishes.title')}
+                                    >
+                                        {props.openWishes.length}
+                                    </span>
+                                )}
                             </Button>
                         )}
                         {canManage && roster && (
@@ -163,7 +171,14 @@ export default function RosterIndex(props: RosterPageProps) {
             </div>
 
             {roster && canManage && (
-                <GenerateDialog rosterId={roster.id} open={generateOpen} onClose={() => setGenerateOpen(false)} monthLabel={monthLabel} />
+                <GenerateDialog
+                    key={generateOpen ? 'open' : 'closed'}
+                    rosterId={roster.id}
+                    open={generateOpen}
+                    onClose={() => setGenerateOpen(false)}
+                    monthLabel={monthLabel}
+                    wishes={props.openWishes}
+                />
             )}
 
             <Dialog open={confirmPublish} onOpenChange={setConfirmPublish}>
