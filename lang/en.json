@@ -423,5 +423,14 @@
     "employees.filter.accounts": "Further accounts",
     "employees.filter.inactive": "Inactive",
     "employees.per_week": ":hours h / week",
-    "employees.actions": "Actions"
+    "employees.actions": "Actions",
+    "codes.subtitle": "Shift codes, minimum staffing and public holidays for the planner.",
+    "codes.no_times": "no fixed times",
+    "codes.tag.no_hours": "no hours",
+    "codes.tag.vacation": "vacation day",
+    "codes.tag.confidential": "confidential",
+    "staffing.week_total": ":count shifts per week",
+    "staffing.unsaved": "Unsaved changes",
+    "holidays.next": "next",
+    "audit.by": "by :name"
 }

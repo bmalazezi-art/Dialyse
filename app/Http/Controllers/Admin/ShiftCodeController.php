@@ -25,7 +25,7 @@ class ShiftCodeController extends Controller
         $year = (int) $request->integer('year', now()->year);
 
         return Inertia::render('shift-codes/index', [
-            'codes' => ShiftCode::orderBy('sort')->orderBy('code')->get()->map(fn (ShiftCode $code) => [
+            'codes' => ShiftCode::with('location')->orderBy('sort')->orderBy('code')->get()->map(fn (ShiftCode $code) => [
                 'id' => $code->id,
                 'code' => $code->code,
                 'label' => $code->label,
@@ -37,6 +37,7 @@ class ShiftCodeController extends Controller
                 'counts_as_work' => $code->counts_as_work,
                 'is_vacation' => $code->is_vacation,
                 'confidential' => $code->confidential,
+                'location' => $code->location?->code,
                 'active' => $code->active,
                 'in_use' => $this->inUse($code),
             ]),

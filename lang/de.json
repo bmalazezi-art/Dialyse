@@ -433,5 +433,14 @@
     "employees.filter.accounts": "Weitere Zugänge",
     "employees.filter.inactive": "Inaktiv",
     "employees.per_week": ":hours h / Woche",
-    "employees.actions": "Aktionen"
+    "employees.actions": "Aktionen",
+    "codes.subtitle": "Dienstcodes, Mindestbesetzung und Feiertage für die Planung.",
+    "codes.no_times": "keine festen Zeiten",
+    "codes.tag.no_hours": "ohne Stunden",
+    "codes.tag.vacation": "Urlaubstag",
+    "codes.tag.confidential": "vertraulich",
+    "staffing.week_total": ":count Dienste pro Woche",
+    "staffing.unsaved": "Nicht gespeichert",
+    "holidays.next": "als Nächstes",
+    "audit.by": "von :name"
 }

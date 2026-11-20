@@ -6,7 +6,7 @@ import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowRight, Download, Search } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, Fragment, useState } from 'react';
 
 type Values = Record<string, unknown> | unknown[] | null;
 
@@ -63,14 +63,14 @@ export default function AuditLogIndex({ logs, filters, areas, months, employees,
     const exportUrl = route('audit-log.export', Object.fromEntries(Object.entries({ ...filters, search }).filter(([, v]) => v !== null && v !== '')));
 
     const monthLabel = (ym: string) => new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(new Date(`${ym}-01T00:00:00`));
-    const time = (iso: string) => {
+    const clock = (iso: string) => new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+    const dayHeader = (iso: string) => {
         const d = new Date(iso);
         const today = new Date();
         const yesterday = new Date(today.getTime() - 86400000);
-        const hm = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(d);
-        if (d.toDateString() === today.toDateString()) return `${t('audit.today')}, ${hm}`;
-        if (d.toDateString() === yesterday.toDateString()) return `${t('audit.yesterday')}, ${hm}`;
-        return `${new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit' }).format(d)}, ${hm}`;
+        if (d.toDateString() === today.toDateString()) return t('audit.today');
+        if (d.toDateString() === yesterday.toDateString()) return t('audit.yesterday');
+        return new Intl.DateTimeFormat(locale, { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }).format(d);
     };
     const day = (log: Log) => {
         if (!log.subject_date) return '—';
@@ -136,7 +136,7 @@ export default function AuditLogIndex({ logs, filters, areas, months, employees,
                                 </option>
                             ))}
                         </NativeSelect>
-                        <div className="flex gap-1">
+                        <div className="flex flex-wrap gap-1">
                             {[...areas, 'all'].map((area) => (
                                 <Button key={area} size="sm" variant={filters.area === area ? 'default' : 'outline'} onClick={() => apply({ area })}>
                                     {t(`audit.area.${area}`)}
@@ -160,7 +160,7 @@ export default function AuditLogIndex({ logs, filters, areas, months, employees,
                         </Button>
                     </div>
 
-                    <div className="overflow-x-auto">
+                    <div className="hidden overflow-x-auto md:block">
                         <table className="w-full min-w-[900px] text-sm">
                             <thead className="text-muted-foreground text-left text-[11px] tracking-wide uppercase">
                                 <tr className="border-b">
@@ -173,23 +173,41 @@ export default function AuditLogIndex({ logs, filters, areas, months, employees,
                                 </tr>
                             </thead>
                             <tbody className="divide-y">
-                                {logs.data.map((log) => (
-                                    <tr key={log.id} className="hover:bg-muted/30 align-middle">
-                                        <td className="text-muted-foreground px-4 py-3 whitespace-nowrap tabular-nums">{time(log.created_at)}</td>
-                                        <td className="px-4 py-3">
-                                            <span className="flex items-center gap-2">
-                                                <Initials name={log.user ?? t('audit.system')} />
-                                                {log.user ?? t('audit.system')}
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3 font-semibold">{log.employee ?? '—'}</td>
-                                        <td className="px-4 py-3 whitespace-nowrap tabular-nums">{day(log)}</td>
-                                        <td className="px-4 py-3">
-                                            <Change log={log} codeColors={codeColors} />
-                                        </td>
-                                        <td className="text-muted-foreground px-4 py-3">{reason(log) ?? '—'}</td>
-                                    </tr>
-                                ))}
+                                {logs.data.map((log, i) => {
+                                    const header = dayHeader(log.created_at);
+                                    const showHeader = i === 0 || dayHeader(logs.data[i - 1].created_at) !== header;
+                                    return (
+                                        <Fragment key={log.id}>
+                                            {showHeader && (
+                                                <tr className="bg-muted/40">
+                                                    <td
+                                                        colSpan={6}
+                                                        className="text-muted-foreground px-4 py-1.5 text-[11px] font-semibold tracking-wide uppercase"
+                                                    >
+                                                        {header}
+                                                    </td>
+                                                </tr>
+                                            )}
+                                            <tr className="hover:bg-muted/30 align-middle">
+                                                <td className="text-muted-foreground px-4 py-3 whitespace-nowrap tabular-nums">
+                                                    {clock(log.created_at)}
+                                                </td>
+                                                <td className="px-4 py-3">
+                                                    <span className="flex items-center gap-2">
+                                                        <Initials name={log.user ?? t('audit.system')} />
+                                                        {log.user ?? t('audit.system')}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-3 font-semibold">{log.employee ?? '—'}</td>
+                                                <td className="px-4 py-3 whitespace-nowrap tabular-nums">{day(log)}</td>
+                                                <td className="px-4 py-3">
+                                                    <Change log={log} codeColors={codeColors} />
+                                                </td>
+                                                <td className="text-muted-foreground px-4 py-3">{reason(log) ?? '—'}</td>
+                                            </tr>
+                                        </Fragment>
+                                    );
+                                })}
                                 {logs.data.length === 0 && (
                                     <tr>
                                         <td colSpan={6} className="text-muted-foreground px-4 py-10 text-center">
@@ -200,6 +218,35 @@ export default function AuditLogIndex({ logs, filters, areas, months, employees,
                             </tbody>
                         </table>
                     </div>
+
+                    {/* phones: one card per entry, grouped by day */}
+                    <ul className="divide-y md:hidden">
+                        {logs.data.map((log, i) => {
+                            const header = dayHeader(log.created_at);
+                            const showHeader = i === 0 || dayHeader(logs.data[i - 1].created_at) !== header;
+                            return (
+                                <Fragment key={log.id}>
+                                    {showHeader && (
+                                        <li className="bg-muted/40 text-muted-foreground px-4 py-1.5 text-[11px] font-semibold tracking-wide uppercase">
+                                            {header}
+                                        </li>
+                                    )}
+                                    <li className="grid gap-1.5 px-4 py-3 text-sm">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="font-semibold">{log.employee ?? log.user ?? t('audit.system')}</span>
+                                            <span className="text-muted-foreground text-xs tabular-nums">
+                                                {day(log)} · {clock(log.created_at)}
+                                            </span>
+                                        </div>
+                                        <Change log={log} codeColors={codeColors} />
+                                        {reason(log) && <p className="text-muted-foreground text-xs">{reason(log)}</p>}
+                                        <p className="text-muted-foreground text-[11px]">{t('audit.by', { name: log.user ?? t('audit.system') })}</p>
+                                    </li>
+                                </Fragment>
+                            );
+                        })}
+                        {logs.data.length === 0 && <li className="text-muted-foreground px-4 py-10 text-center text-sm">{t('common.no_results')}</li>}
+                    </ul>
                 </div>
 
                 {logs.links.length > 3 && (
@@ -272,7 +319,9 @@ function Change({ log, codeColors }: { log: Log; codeColors: Record<string, stri
         <div className="text-xs">
             <span className={cn('rounded px-1.5 py-0.5 font-medium', 'bg-muted')}>{t(`audit.verb.${verb}`)}</span>
             {/* month-level roster actions: the verb says it all; settings/people: show what changed */}
-            {log.description && !log.action.startsWith('Roster.') && <span className="ml-1.5">{log.description}</span>}
+            {log.description && !log.action.startsWith('Roster.') && !log.action.startsWith('StaffRequest.') && (
+                <span className="ml-1.5">{log.description}</span>
+            )}
             <Diff oldValues={log.old_values} newValues={log.new_values} />
         </div>
     );
