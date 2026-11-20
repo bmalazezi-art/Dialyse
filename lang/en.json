@@ -342,8 +342,8 @@
     "audit.reason.created": "Roster created",
     "audit.reason.payout": "Overtime paid out",
     "login.head": "Log in",
-    "login.title": "Log in to the duty roster",
-    "login.description": "Dialysis NSU – enter your email and password",
+    "login.title": "Welcome back",
+    "login.description": "Sign in with your work email address.",
     "login.email": "Email address",
     "login.password": "Password",
     "login.forgot": "Forgot password?",
@@ -361,5 +361,13 @@
     "impact.hint": "This can leave the shift badly staffed or break working-time rules.",
     "impact.back": "Back",
     "impact.proceed": "Save anyway",
-    "checks.only_trainees": ":date · :location :group: only trainees, no qualified nurse"
+    "checks.only_trainees": ":date · :location :group: only trainees, no qualified nurse",
+    "auth.brand.unit": "Dialysis unit · duty roster",
+    "auth.brand.headline": "The dialysis roster – digital and always up to date.",
+    "auth.brand.subline": "Replaces the paper roster: planned fairly, changed transparently, visible to everyone right away.",
+    "auth.brand.feature_roster": "See your schedule any time – also on your phone",
+    "auth.brand.feature_requests": "Request wishes, vacation and swaps online",
+    "auth.brand.feature_changes": "Every change is visible immediately and logged",
+    "auth.brand.feature_privacy": "Personal data stays protected (GDPR)",
+    "auth.brand.footer": "Only for staff of the dialysis unit. Access is set up by the unit admin."
 }
