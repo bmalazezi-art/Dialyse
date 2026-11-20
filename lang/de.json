@@ -394,5 +394,16 @@
     "overview.ege": "EGE (Erdgeschoss)",
     "overview.week_hint": "Tag antippen für Details",
     "overview.closed": "Geschlossen",
-    "overview.closed_day": "Die Station ist an diesem Tag geschlossen."
+    "overview.closed_day": "Die Station ist an diesem Tag geschlossen.",
+    "schedule.morning": "Guten Morgen",
+    "schedule.day": "Hallo",
+    "schedule.evening": "Guten Abend",
+    "schedule.greeting": ":greeting, :name",
+    "schedule.request_short": "Anfrage",
+    "schedule.next_shift": "Ihr nächster Dienst",
+    "schedule.with_colleagues": "mit :count Kolleg:innen",
+    "schedule.shifts": "Dienste im Monat",
+    "schedule.off_days": ":count frei/abwesend",
+    "schedule.same_spot": "Mit Ihnen in :where",
+    "schedule.elsewhere": "Gleicher Dienst, anderer Saal"
 }

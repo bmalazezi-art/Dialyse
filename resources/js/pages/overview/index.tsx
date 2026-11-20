@@ -1,3 +1,4 @@
+import { InitialsAvatar } from '@/components/initials-avatar';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { useTranslation } from '@/lib/i18n';
@@ -143,7 +144,7 @@ export default function Overview({ date, prevDate, nextDate, holiday, planned, s
                                 <div className="flex flex-wrap gap-2">
                                     {absent.map((a) => (
                                         <span key={a.name} className="bg-muted/60 flex items-center gap-2 rounded-full py-1 pr-3 pl-1 text-sm">
-                                            <Avatar name={a.name} />
+                                            <InitialsAvatar name={a.name} />
                                             {a.name}
                                             <span
                                                 className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-white"
@@ -300,7 +301,7 @@ function PersonRow({ person }: { person: Person }) {
     const { t } = useTranslation();
     return (
         <li className="flex min-w-0 items-center gap-2 text-sm">
-            <Avatar name={person.name} trainee={person.trainee} />
+            <InitialsAvatar name={person.name} trainee={person.trainee} />
             <span className="truncate">{person.name}</span>
             {person.core && <Star className="size-3 shrink-0 fill-amber-400 text-amber-400" aria-label={t('employees.core')} />}
             {person.trainee && (
@@ -309,32 +310,6 @@ function PersonRow({ person }: { person: Person }) {
                 </span>
             )}
         </li>
-    );
-}
-
-/** Initials in a soft colour derived from the name (stable per person). */
-function Avatar({ name, trainee = false, size = 'md' }: { name: string; trainee?: boolean; size?: 'sm' | 'md' }) {
-    const initials = name
-        .split(' ')
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((p) => p[0]?.toUpperCase())
-        .join('');
-    let hash = 0;
-    for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) % 360;
-
-    return (
-        <span
-            className={cn(
-                'inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-slate-800',
-                size === 'md' ? 'size-7 text-[11px]' : 'ring-background size-6 text-[9px] ring-2',
-                trainee && size === 'md' && 'ring-2 ring-teal-400',
-            )}
-            style={{ background: `hsl(${hash} 70% 88%)` }}
-            title={name}
-        >
-            {initials}
-        </span>
     );
 }
 
@@ -396,7 +371,7 @@ function DayShift({ label, people, need, accent }: { label: string; people: Pers
             {people.length > 0 && (
                 <div className="flex items-center -space-x-1.5" title={people.map((p) => p.name).join(', ')}>
                     {shown.map((p) => (
-                        <Avatar key={p.name} name={p.name} size="sm" />
+                        <InitialsAvatar key={p.name} name={p.name} size="sm" />
                     ))}
                     {people.length > shown.length && (
                         <span className="bg-muted ring-background text-muted-foreground inline-flex size-6 items-center justify-center rounded-full text-[9px] font-semibold ring-2">

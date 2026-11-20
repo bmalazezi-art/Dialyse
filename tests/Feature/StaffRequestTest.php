@@ -191,6 +191,12 @@ class StaffRequestTest extends TestCase
             ->where('days.11.entry.code', 'V1')
             ->where('days.11.entry.starts_at', '06:00')
             ->where('days.11.coworkers.0.name', 'Daniel Koch')
+            ->where('days.11.coworkers.0.room', 2)
+            ->where('days.11.entry.room', 1)
+            ->where('vacationTotal', 30)
+            ->where('next.date', '2026-11-12')   // first shift from "today" (10 Nov) on
+            ->where('next.code', 'V1')
+            ->where('next.coworkers.0.name', 'Daniel Koch')
             ->where('summary.actual', 8)
             ->where('summary.target', 168)
             ->has('shiftOptions')

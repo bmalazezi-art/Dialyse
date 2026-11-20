@@ -384,5 +384,16 @@
     "overview.ege": "EGE (ground floor)",
     "overview.week_hint": "Tap a day for details",
     "overview.closed": "Closed",
-    "overview.closed_day": "The unit is closed on this day."
+    "overview.closed_day": "The unit is closed on this day.",
+    "schedule.morning": "Good morning",
+    "schedule.day": "Hello",
+    "schedule.evening": "Good evening",
+    "schedule.greeting": ":greeting, :name",
+    "schedule.request_short": "Request",
+    "schedule.next_shift": "Your next shift",
+    "schedule.with_colleagues": "with :count colleagues",
+    "schedule.shifts": "Shifts this month",
+    "schedule.off_days": ":count off/absent",
+    "schedule.same_spot": "With you in :where",
+    "schedule.elsewhere": "Same shift, other room"
 }
