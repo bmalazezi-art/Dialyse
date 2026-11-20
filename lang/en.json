@@ -442,5 +442,9 @@
     "employees.in_roster_locked": "Already planned – to take the person out, set them inactive.",
     "employees.not_planned_hint": "This person only gets a login and does not appear in the roster (e.g. doctors).",
     "employees.unit.days": "days",
-    "employees.show_password": "Show password"
+    "employees.show_password": "Show password",
+    "checks.ege_only": ":date · :employee works in EGE only",
+    "employees.field.ege_only": "Always in EGE",
+    "employees.ege_only_hint": "Planned only in the EGE, never in the main unit.",
+    "employees.badge.ege_only": "EGE only"
 }

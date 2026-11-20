@@ -117,7 +117,9 @@ class StaffMemberController extends Controller
             'vacation_days_per_year' => $request->validated('vacation_days_per_year'),
             'opening_balance' => $request->validated('opening_balance') ?? 0,
             'is_core' => $request->boolean('is_core'),
-            'can_work_ege' => $request->boolean('can_work_ege'),
+            // "always EGE" implies "can work in EGE"
+            'can_work_ege' => $request->boolean('can_work_ege') || $request->boolean('ege_only'),
+            'ege_only' => $request->boolean('ege_only'),
             'active' => $request->boolean('active', true),
         ];
     }
@@ -145,6 +147,7 @@ class StaffMemberController extends Controller
             'opening_balance' => $employee ? (float) $employee->opening_balance : null,
             'is_core' => (bool) $employee?->is_core,
             'can_work_ege' => (bool) $employee?->can_work_ege,
+            'ege_only' => (bool) $employee?->ege_only,
             'active' => $employee?->active ?? true,
             'sort' => $employee?->sort ?? PHP_INT_MAX,
         ];

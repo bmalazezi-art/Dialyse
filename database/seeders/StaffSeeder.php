@@ -35,9 +35,8 @@ class StaffSeeder extends Seeder
             // core staff (key experienced people)
             ['Katrin', 'Albrecht', 'nurse', 100, true, true],
             ['Murat', 'Demir', 'nurse', 100, true, true],
-            ['Sabine', 'Vogt', 'nurse', 80, true, true],
+            ['Jana', 'Lehmann', 'nurse', 100, true, true],
             // 100 %
-            ['Jana', 'Lehmann', 'nurse', 100, false, true],
             ['Elif', 'Aydın', 'nurse', 100, false, true],
             ['Tobias', 'Brandt', 'nurse', 100, false, true],
             ['Mira', 'Kovač', 'nurse', 100, false, true],
@@ -51,6 +50,7 @@ class StaffSeeder extends Seeder
             ['Monika', 'Engel', 'nurse', 80, false, true],
             ['Patrick', 'Lorenz', 'nurse', 80, false, true],
             ['Vesna', 'Marić', 'nurse', 80, false, false],
+            ['Sabine', 'Vogt', 'nurse', 70, false, true], // always planned in the EGE (see $egeOnly)
             ['Claudia', 'Busch', 'nurse', 70, false, true],
             ['Rina', 'Berisha', 'nurse', 70, false, true],
             ['Heike', 'Sommer', 'nurse', 50, false, true],
@@ -62,6 +62,9 @@ class StaffSeeder extends Seeder
             ['Dilara', 'Öztürk', 'trainee', 100, false, false],
             ['Finn', 'Haas', 'trainee', 100, false, false],
         ];
+
+        // people who only ever work in the EGE
+        $egeOnly = ['Sabine Vogt'];
 
         foreach ($staff as $i => [$first, $last, $role, $pct, $core, $ege]) {
             $user = User::updateOrCreate(['email' => Str::slug("$first $last", '.').'@dialyse.test'], [
@@ -75,6 +78,7 @@ class StaffSeeder extends Seeder
                 'employment_pct' => $pct,
                 'is_core' => $core,
                 'can_work_ege' => $ege,
+                'ege_only' => in_array("$first $last", $egeOnly, true),
                 'vacation_days_per_year' => round(30 * $pct / 100, 1),
                 'sort' => $i,
             ]);

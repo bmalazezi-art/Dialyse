@@ -65,6 +65,9 @@ class ReplacementFinder
             if ($isEge && (! $employee->can_work_ege || $employee->role === EmployeeRole::Trainee)) {
                 continue;
             }
+            if (! $isEge && $employee->ege_only) {
+                continue; // only ever works in the EGE
+            }
             $before = $cells->get($date->subDay()->toDateString());
             $after = $cells->get($date->addDay()->toDateString());
             if (($before && ! Rules::restOk($before->shiftCode, $code)) || ($after && ! Rules::restOk($code, $after->shiftCode))) {

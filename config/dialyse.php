@@ -15,4 +15,7 @@ return [
 
     /* … but stop after this many seconds (always at least 5 attempts), so big teams don't wait long. */
     'planner_seconds' => 4,
+
+    /* Default minimum staffing of the main unit per early / late shift (seeded; the admin can change it later). */
+    'main_staffing' => (int) env('DIALYSE_MAIN_STAFFING', 5),
 ];

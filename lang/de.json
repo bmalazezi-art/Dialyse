@@ -452,5 +452,9 @@
     "employees.in_roster_locked": "Bereits eingeplant – zum Herausnehmen die Person auf inaktiv setzen.",
     "employees.not_planned_hint": "Diese Person erhält nur einen Zugang und erscheint nicht im Dienstplan (z. B. Ärzte).",
     "employees.unit.days": "Tage",
-    "employees.show_password": "Passwort anzeigen"
+    "employees.show_password": "Passwort anzeigen",
+    "checks.ege_only": ":date · :employee arbeitet nur im EGE",
+    "employees.field.ege_only": "Immer im EGE",
+    "employees.ege_only_hint": "Wird nur im EGE eingeplant, nie auf der Station.",
+    "employees.badge.ege_only": "nur EGE"
 }

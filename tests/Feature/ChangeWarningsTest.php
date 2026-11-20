@@ -112,7 +112,7 @@ class ChangeWarningsTest extends TestCase
         $this->assertSame(['type' => 'only_trainees', 'date' => '2026-11-12', 'location' => 'MAIN', 'group' => 'early'], $problems[0]);
     }
 
-    public function test_planner_fills_rooms_in_pairs(): void
+    public function test_planner_fills_rooms_two_one_two(): void
     {
         app(RosterPlanner::class)->generate($this->roster);
 
@@ -123,8 +123,9 @@ class ChangeWarningsTest extends TestCase
         foreach ($teams as $key => $team) {
             $rooms = $team->countBy(fn ($e) => substr($e->shiftCode->code, -1))->all(); // '1', '2', '3'
             $n = $team->count();
-            $expected = array_filter(['1' => min(2, $n), '2' => min(2, max(0, $n - 2)), '3' => max(0, $n - 4)]);
-            if ($n <= 6) {
+            // 5 people → room 1: 2, room 2: 1, room 3: 2
+            $expected = array_filter(['1' => min(2, $n), '2' => min(1, max(0, $n - 2)), '3' => min(2, max(0, $n - 3))]);
+            if ($n <= 5) {
                 ksort($rooms);
                 $this->assertSame($expected, $rooms, "rooms on $key");
             }

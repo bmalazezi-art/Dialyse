@@ -19,6 +19,7 @@ import {
     KeyRound,
     Mail,
     MailCheck,
+    MapPin,
     MoreHorizontal,
     Pencil,
     Plus,
@@ -51,6 +52,7 @@ interface Member {
     opening_balance: number | null;
     is_core: boolean;
     can_work_ege: boolean;
+    ege_only: boolean;
     active: boolean;
 }
 
@@ -73,6 +75,7 @@ type MemberForm = {
     opening_balance: number | string;
     is_core: boolean;
     can_work_ege: boolean;
+    ege_only: boolean;
     active: boolean;
 };
 
@@ -90,6 +93,7 @@ const emptyForm: MemberForm = {
     opening_balance: 0,
     is_core: false,
     can_work_ege: false,
+    ege_only: false,
     active: true,
 };
 
@@ -390,7 +394,9 @@ function Badges({ member: m }: { member: Member }) {
                 </span>
             )}
             {m.can_work_ege && (
-                <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300">EGE</span>
+                <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300">
+                    {m.ege_only ? t('employees.badge.ege_only') : 'EGE'}
+                </span>
             )}
             {m.access_role !== 'staff' && (
                 <span className={cn('rounded px-1.5 py-0.5 text-xs font-medium', accessTone[m.access_role])}>{t(`role.${m.access_role}`)}</span>
@@ -447,6 +453,7 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                   opening_balance: member.opening_balance ?? 0,
                   is_core: member.is_core,
                   can_work_ege: member.can_work_ege,
+                  ege_only: member.ege_only,
                   active: member.active,
               }
             : emptyForm,
@@ -486,9 +493,11 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                     </div>
                     {member && (
                         <div className="flex flex-wrap gap-1.5 pt-2 text-xs">
-                            <span className={cn('rounded-full px-2 py-0.5 font-medium', accessTone[data.access_role])}>
-                                {t(`role.${data.access_role}`)}
-                            </span>
+                            {data.access_role !== 'staff' && (
+                                <span className={cn('rounded-full px-2 py-0.5 font-medium', accessTone[data.access_role])}>
+                                    {t(`role.${data.access_role}`)}
+                                </span>
+                            )}
                             {member.account_status === 'invited' && (
                                 <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                                     {t('employees.status.invited')}
@@ -503,6 +512,11 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                                     {data.is_core && (
                                         <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                                             ★ {t('employees.core')}
+                                        </span>
+                                    )}
+                                    {data.can_work_ege && data.ege_only && (
+                                        <span className="rounded-full bg-sky-100 px-2 py-0.5 font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300">
+                                            {t('employees.badge.ege_only')}
                                         </span>
                                     )}
                                     {!data.active && (
@@ -772,10 +786,22 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                                         icon={Building2}
                                         tone="sky"
                                         checked={data.can_work_ege}
-                                        onChange={(v) => setData('can_work_ege', v)}
+                                        onChange={(v) => setData((d) => ({ ...d, can_work_ege: v, ege_only: v && d.ege_only }))}
                                         label={t('employees.field.ege')}
                                         hint={t('employees.ege_hint')}
                                     />
+                                    {data.can_work_ege && data.role === 'nurse' && (
+                                        <div className="border-l-2 border-sky-200 pl-3 dark:border-sky-900">
+                                            <ToggleTile
+                                                icon={MapPin}
+                                                tone="sky"
+                                                checked={data.ege_only}
+                                                onChange={(v) => setData('ege_only', v)}
+                                                label={t('employees.field.ege_only')}
+                                                hint={t('employees.ege_only_hint')}
+                                            />
+                                        </div>
+                                    )}
                                     <ToggleTile
                                         icon={Power}
                                         tone="emerald"

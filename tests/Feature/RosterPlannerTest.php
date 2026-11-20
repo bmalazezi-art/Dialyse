@@ -76,6 +76,24 @@ class RosterPlannerTest extends TestCase
         $this->assertFalse($shifts->contains(fn ($e) => $e->location_id === $ege && $e->date->isTuesday() && $e->shiftCode->group === ShiftGroup::Late));
     }
 
+    public function test_ege_only_person_is_never_planned_in_the_main_unit(): void
+    {
+        $person = Employee::where('can_work_ege', true)->where('is_core', false)->where('role', 'nurse')->first();
+        $person->update(['ege_only' => true]);
+
+        $result = app(RosterPlanner::class)->generate($this->roster);
+
+        $theirs = $this->shifts()->where('employee_id', $person->id);
+        $this->assertNotEmpty($theirs);
+        $this->assertTrue($theirs->every(fn ($e) => ($e->location_id ?? $e->shiftCode->location_id) === Location::where('code', 'EGE')->value('id')));
+        $this->assertSame([], collect($result['problems'])->where('type', 'ege_only')->values()->all());
+
+        // a manual main-unit shift is reported by the checker
+        RosterEntry::where(['roster_id' => $this->roster->id, 'employee_id' => $person->id, 'date' => '2026-12-06'])
+            ->update(['shift_code_id' => $this->code('V1'), 'location_id' => null]);
+        $this->assertContains('ege_only', array_column(app(RosterChecker::class)->check($this->roster), 'type'));
+    }
+
     public function test_core_staff_in_every_shift_and_rest_rule(): void
     {
         app(RosterPlanner::class)->generate($this->roster);

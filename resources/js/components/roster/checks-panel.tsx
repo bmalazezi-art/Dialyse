@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 
 export interface Problem {
-    type: 'understaffed' | 'no_core' | 'rest' | 'not_ege' | 'week_overload' | 'only_trainees';
+    type: 'understaffed' | 'no_core' | 'rest' | 'not_ege' | 'ege_only' | 'week_overload' | 'only_trainees';
     date?: string;
     location?: string;
     group?: 'early' | 'late';

@@ -23,7 +23,8 @@ use Illuminate\Support\Facades\DB;
  *  1. Fixed cells are never touched: locked cells (approved requests), absences and training (U, K, FB, B),
  *     and – in "fill empty" mode – every existing cell.
  *  2. Fill the minimum staffing per day / location / shift (staffing_rules).
- *  3. EGE only for employees with "can work in EGE" (never trainees).
+ *  3. EGE only for employees with "can work in EGE" (never trainees); people marked "always EGE"
+ *     are planned in the EGE only, never in the main unit.
  *  4. Every early and every late shift of a day gets at least one core staff member.
  *  5. At least 11 h rest between shifts (no early shift after a late shift).
  *  6. Shifts per calendar week ≤ the employment % allows (100 % → 5, 80 % → 4 …), so part-timers
@@ -42,8 +43,8 @@ class RosterPlanner
 
     public const MODE_FILL_EMPTY = 'fill_empty'; // keep every existing cell, only fill empty days
 
-    /** Rooms are staffed in pairs: room 1 gets 2, room 2 gets 2, the rest goes to room 3. */
-    private const PEOPLE_PER_ROOM = 2;
+    /** People per room in the main unit: 5 people → room 1: 2, room 2: 1, room 3: 2. Extra people go to the emptiest room. */
+    private const ROOM_TARGETS = [2, 1, 2];
 
     /** @var Collection<int, Employee> */
     private Collection $employees;
@@ -54,7 +55,7 @@ class RosterPlanner
     /** @var array<int, list<array{location: int, group: string, required: int, ege: bool}>> day index => slots */
     private array $slots;
 
-    /** @var array<int, array{core: bool, ege: bool, cap: int, pct: int}> plain copies of hot employee attributes */
+    /** @var array<int, array{core: bool, ege: bool, ege_only: bool, cap: int, pct: int, trainee: bool}> plain copies of hot employee attributes */
     private array $emp = [];
 
     /** @var array<string, bool> "prevCodeId:nextCodeId" => rest ok */
@@ -169,7 +170,8 @@ class RosterPlanner
         foreach ($this->employees as $id => $e) {
             $this->emp[$id] = [
                 'core' => $e->is_core,
-                'ege' => $e->can_work_ege && $e->role !== EmployeeRole::Trainee,
+                'ege' => ($e->can_work_ege || $e->ege_only) && $e->role !== EmployeeRole::Trainee,
+                'ege_only' => $e->ege_only && $e->role !== EmployeeRole::Trainee,
                 'cap' => Rules::weeklyCap($e->employment_pct),
                 'pct' => $e->employment_pct,
                 'trainee' => $e->role === EmployeeRole::Trainee,
@@ -210,7 +212,8 @@ class RosterPlanner
             // Spread over weeks proportionally to the open days the person is still available.
             $available = [];
             foreach ($this->days as $i => $d) {
-                if ($this->slots[$i] !== [] && ! isset($this->fixed[$employee->id][$i])) {
+                $open = $employee->ege_only ? in_array(true, array_column($this->slots[$i], 'ege'), true) : $this->slots[$i] !== [];
+                if ($open && ! isset($this->fixed[$employee->id][$i])) {
                     $available[$this->weekOf[$i]] = ($available[$this->weekOf[$i]] ?? 0) + 1;
                 }
             }
@@ -312,6 +315,9 @@ class RosterPlanner
         // Top-up: give people still below their target extra shifts in the main unit,
         // on the days with the fewest people, as long as all hard rules hold.
         foreach ($this->employees as $id => $e) {
+            if ($this->emp[$id]['ege_only']) {
+                continue; // top-up shifts are in the main unit
+            }
             while ($count[$id] < $this->need[$id]) {
                 $bestDay = null;
                 $bestScore = INF;
@@ -394,7 +400,7 @@ class RosterPlanner
                 continue;
             }
             $p = $this->emp[$id];
-            if ($slot['ege'] && ! $p['ege']) {
+            if ($slot['ege'] ? ! $p['ege'] : $p['ege_only']) {
                 continue;
             }
             if (($week[$id][$w] ?? 0) >= $p['cap'] + $relax) {
@@ -484,22 +490,29 @@ class RosterPlanner
     }
 
     /**
-     * First room (in order) that has fewer than 2 people; when all rooms have 2, the emptiest one.
+     * First room (in order) still below its target (2 / 1 / 2); when every room is full, the emptiest one
+     * relative to its target. Locations with their own codes (VEG / SEG) simply fill in order, 2 per code.
      *
      * @param  list<ShiftCode>  $pool
      * @param  array<int, int>  $counts  code id => people already in that room
      */
     private function pickRoom(array $pool, array $counts): int
     {
-        foreach ($pool as $code) {
-            if (($counts[$code->id] ?? 0) < self::PEOPLE_PER_ROOM) {
+        $target = fn (int $index) => self::ROOM_TARGETS[$index] ?? 2;
+        foreach ($pool as $index => $code) {
+            if (($counts[$code->id] ?? 0) < $target($index)) {
                 return $code->id;
             }
         }
 
-        usort($pool, fn ($a, $b) => ($counts[$a->id] ?? 0) <=> ($counts[$b->id] ?? 0));
+        $best = 0;
+        foreach ($pool as $index => $code) {
+            if (($counts[$code->id] ?? 0) / $target($index) < ($counts[$pool[$best]->id] ?? 0) / $target($best)) {
+                $best = $index;
+            }
+        }
 
-        return $pool[0]->id;
+        return $pool[$best]->id;
     }
 
     private function isShift(ShiftCode $code): bool
@@ -530,7 +543,7 @@ class RosterPlanner
 
             $rows = [];
             foreach ($this->days as $i => $day) {
-                // people per room (fixed cells first); rooms are filled in pairs: 2 in room 1, 2 in room 2, rest in room 3
+                // people per room (fixed cells first); 5 people → room 1: 2, room 2: 1, room 3: 2
                 $roomCount = [];
                 foreach ($this->employees as $id => $e) {
                     $cell = $this->fixed[$id][$i] ?? null;

@@ -41,6 +41,7 @@ class SaveStaffMemberRequest extends FormRequest
             'opening_balance' => ['nullable', 'numeric', 'min:-500', 'max:500'],
             'is_core' => ['boolean'],
             'can_work_ege' => ['boolean'],
+            'ege_only' => ['boolean'],
             'active' => ['boolean'],
         ];
     }

@@ -12,7 +12,7 @@ use Illuminate\Database\Seeder;
  * EGE (confirmed): always 2 people.
  *   Mon / Wed / Fri → 2 early + 2 late
  *   Tue / Thu / Sat → 2 early only
- * MAIN (assumption, to confirm): 2 early + 2 late Mon–Sat, so totals are "early 4 / late 4" on Mon/Wed/Fri.
+ * MAIN (confirmed): 5 early + 5 late Mon–Sat (rooms: 2 in room 1, 1 in room 2, 2 in room 3).
  * Sunday: closed (no rules).
  */
 class StaffingRuleSeeder extends Seeder
@@ -24,8 +24,8 @@ class StaffingRuleSeeder extends Seeder
 
         $rules = [];
         foreach (range(1, 6) as $weekday) {
-            $rules[] = [$main->id, $weekday, 'early', 2];
-            $rules[] = [$main->id, $weekday, 'late', 2];
+            $rules[] = [$main->id, $weekday, 'early', config('dialyse.main_staffing')];
+            $rules[] = [$main->id, $weekday, 'late', config('dialyse.main_staffing')];
         }
         foreach ([1, 3, 5] as $weekday) {
             $rules[] = [$ege->id, $weekday, 'early', 2];
