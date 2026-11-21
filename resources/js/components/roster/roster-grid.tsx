@@ -178,7 +178,14 @@ function EmployeeRow({
         metrics.length === 0
             ? ({} as Record<(typeof METRICS)[number], React.ReactNode>)
             : {
-                  actual: formatNumber(employee.actual ?? 0, 2),
+                  actual: (
+                      <span
+                          className="cursor-help underline decoration-dotted underline-offset-2"
+                          title={t('balance.actual_formula', { days: employee.actual_days ?? 0, total: formatNumber(employee.actual ?? 0, 2) })}
+                      >
+                          {formatNumber(employee.actual ?? 0, 2)}
+                      </span>
+                  ),
                   target: (
                       <span
                           className="cursor-help underline decoration-dotted underline-offset-2"

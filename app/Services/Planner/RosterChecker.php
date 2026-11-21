@@ -22,6 +22,7 @@ use Illuminate\Support\Collection;
  *  rest          – less than 11 h between two shifts (late → early next day)
  *  not_ege       – someone in EGE who is not set up for it
  *  ege_only      – someone marked "always EGE" planned in the main unit
+ *  saturdays     – someone works more Saturdays than allowed (2 per month stay free)
  *  not_pd        – someone in the EGE on a peritoneal dialysis day without the PD qualification
  *  week_overload – more shifts in a week than the employment % allows
  *  only_trainees – a location/shift staffed only by trainees (no qualified nurse)
@@ -95,6 +96,7 @@ class RosterChecker
             }
 
             $this->weeks($employeeEntries, $employee, $problems);
+            $this->saturdays($employeeEntries, $employee, $start, $problems);
         }
 
         return $problems;
@@ -112,6 +114,19 @@ class RosterChecker
                 $problems[] = ['type' => 'week_overload', 'date' => $weekStart, 'employee' => $this->name($employee),
                     'have' => $shifts->count(), 'need' => $cap];
             }
+        }
+    }
+
+    private function saturdays(Collection $entries, Employee $employee, CarbonImmutable $start, array &$problems): void
+    {
+        $saturdays = 0;
+        for ($d = $start; $d->month === $start->month; $d = $d->addDay()) {
+            $saturdays += $d->isSaturday() ? 1 : 0;
+        }
+        $max = max(0, $saturdays - (int) config('dialyse.saturdays_off_per_month'));
+        $worked = $entries->filter(fn ($e) => $e->date->isSaturday() && in_array($e->shiftCode->group, [ShiftGroup::Early, ShiftGroup::Late], true))->count();
+        if ($worked > $max) {
+            $problems[] = ['type' => 'saturdays', 'date' => $start->toDateString(), 'employee' => $this->name($employee), 'have' => $worked, 'need' => $max];
         }
     }
 

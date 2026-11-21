@@ -26,6 +26,9 @@ return [
     /* Weekdays (ISO, 1 = Monday) with peritoneal dialysis in the EGE: only PD-qualified staff work there. */
     'pd_weekdays' => [2, 4, 6],
 
+    /* Saturdays each person keeps free per month. */
+    'saturdays_off_per_month' => (int) env('DIALYSE_SATURDAYS_OFF', 2),
+
     /* Wish days off ("Wunschfrei") each person may request per month. */
     'wish_off_per_month' => 2,
 

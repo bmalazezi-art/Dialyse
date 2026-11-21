@@ -10,6 +10,7 @@ use App\Http\Controllers\MyScheduleController;
 use App\Http\Controllers\OverviewController;
 use App\Http\Controllers\RosterController;
 use App\Http\Controllers\RosterExportController;
+use App\Http\Controllers\RosterWishController;
 use App\Http\Controllers\StaffRequestController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -75,6 +76,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('roster/{roster}/replace', [RosterController::class, 'replace'])->name('roster.replace');
         Route::post('roster/{roster}/payouts', [RosterController::class, 'payout'])->name('roster.payout');
         Route::post('roster/{roster}/generate', [RosterController::class, 'generate'])->name('roster.generate');
+        Route::post('roster/{roster}/wishes', [RosterWishController::class, 'store'])->name('roster.wishes.store');
+        Route::delete('roster/{roster}/wishes/{staffRequest}', [RosterWishController::class, 'destroy'])->name('roster.wishes.destroy');
         Route::post('roster/{roster}/publish', [RosterController::class, 'publish'])->name('roster.publish');
     });
 });

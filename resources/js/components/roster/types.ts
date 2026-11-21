@@ -46,6 +46,7 @@ export interface RosterEmployee {
     target: number | null;
     target_days: number | null;
     daily_hours: number | null;
+    actual_days: number | null;
     /** overtime paid out this month ("davon bezahlt") */
     paid: number | null;
     paid_note: string | null;

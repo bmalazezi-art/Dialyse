@@ -10,6 +10,7 @@ use App\Models\Location;
 use App\Models\Roster;
 use App\Models\RosterEntry;
 use App\Models\ShiftCode;
+use App\Models\StaffingRule;
 use App\Models\User;
 use App\Services\Planner\RosterChecker;
 use App\Services\Planner\RosterPlanner;
@@ -125,6 +126,39 @@ class RosterPlannerTest extends TestCase
         $this->assertEquals(176.0, $balance['target']);
     }
 
+    public function test_everyone_keeps_two_saturdays_free(): void
+    {
+        config(['dialyse.saturdays_off_per_month' => 2, 'dialyse.main_staffing' => 1]);
+        StaffingRule::where('location_id', Location::where('code', 'MAIN')->value('id'))->update(['required' => 1]);
+        app(RosterPlanner::class)->generate($this->roster);
+
+        // December 2026 has 4 Saturdays → at most 2 worked
+        $perPerson = $this->shifts()->filter(fn ($e) => $e->date->isSaturday())->countBy('employee_id');
+        $this->assertLessThanOrEqual(2, $perPerson->max());
+
+        $someone = $perPerson->keys()->first();
+        foreach (['2026-12-05', '2026-12-12', '2026-12-19'] as $date) {
+            RosterEntry::updateOrCreate(['roster_id' => $this->roster->id, 'employee_id' => $someone, 'date' => $date], ['shift_code_id' => $this->code('V1'), 'location_id' => null]);
+        }
+        $this->assertContains('saturdays', array_column(app(RosterChecker::class)->check($this->roster), 'type'));
+    }
+
+    public function test_wished_shifts_keep_the_shift_but_rooms_follow_the_pattern(): void
+    {
+        // three locked "early" wishes on the same day all in room 1
+        $people = Employee::where('role', 'nurse')->orderBy('sort')->skip(3)->take(3)->get();
+        foreach ($people as $p) {
+            $this->fix($p->last_name, '2026-12-09', 'V1', locked: true);
+        }
+
+        app(RosterPlanner::class)->generate($this->roster);
+
+        $early = $this->shifts()->filter(fn ($e) => $e->date->toDateString() === '2026-12-09' && $e->shiftCode->group === ShiftGroup::Early && ! $e->location_id);
+        $this->assertTrue($people->every(fn ($p) => $early->contains('employee_id', $p->id)));
+        // test unit: 2 per early shift → room 1: 2, room 2: 1 is impossible here, but never 3 in room 1
+        $this->assertLessThanOrEqual(2, $early->filter(fn ($e) => $e->shiftCode->code === 'V1')->count());
+    }
+
     public function test_core_staff_in_every_shift_and_rest_rule(): void
     {
         app(RosterPlanner::class)->generate($this->roster);
@@ -199,7 +233,8 @@ class RosterPlannerTest extends TestCase
 
         $this->assertSame('U', $cell('Keller', '2026-12-21')->shiftCode->code);
         $this->assertSame('K', $cell('Yılmaz', '2026-12-09')->shiftCode->code);
-        $this->assertSame('S2', $cell('Koch', '2026-12-10')->shiftCode->code);
+        // the wished late shift stays (the room follows the 2 + 1 + 2 pattern)
+        $this->assertSame('late', $cell('Koch', '2026-12-10')->shiftCode->group->value);
         $this->assertTrue($cell('Koch', '2026-12-10')->locked);
         $this->assertSame('Sch', $cell('Hartmann', '2026-12-08')->shiftCode->code);
         // rest rule around the fixed late shift: Koch not early on 11 Dec

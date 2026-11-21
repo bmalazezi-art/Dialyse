@@ -110,7 +110,7 @@ class RosterMonthView
 
         $view['employees'] = collect($view['employees'])->map(function (array $employee) use ($confidential, &$masked) {
             $employee['paid_note'] = null;
-            foreach (['actual', 'target', 'target_days', 'daily_hours', 'paid', 'balance_prev', 'balance_new', 'vacation_left'] as $metric) {
+            foreach (['actual', 'target', 'target_days', 'daily_hours', 'actual_days', 'paid', 'balance_prev', 'balance_new', 'vacation_left'] as $metric) {
                 $employee[$metric] = null;
             }
             $employee['entries'] = array_map(function (?array $cell) use ($confidential, &$masked) {

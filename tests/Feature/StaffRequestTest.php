@@ -104,6 +104,43 @@ class StaffRequestTest extends TestCase
         $this->assertTrue($cell->locked);
     }
 
+    public function test_admin_enters_paper_wishes_and_generate_keeps_the_shift(): void
+    {
+        $roster = Roster::create(['year' => 2026, 'month' => 12]);
+
+        // "Anna: early on the 9th" and "Daniel: off 11.–12."
+        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_id' => $this->anna->id, 'option' => 'early', 'start_date' => '2026-12-09'])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_id' => $this->daniel->id, 'option' => 'off', 'start_date' => '2026-12-11', 'end_date' => '2026-12-12'])
+            ->assertSessionHasNoErrors();
+        // outside the month is refused, staff cannot use the admin route
+        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_id' => $this->anna->id, 'option' => 'off', 'start_date' => '2027-01-02'])
+            ->assertSessionHasErrors('start_date');
+        // no shifts on Sundays
+        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_id' => $this->anna->id, 'option' => 'early', 'start_date' => '2026-12-20'])
+            ->assertSessionHasErrors('start_date');
+        $this->actingAs($this->annaUser)->post(route('roster.wishes.store', $roster), ['employee_id' => $this->anna->id, 'option' => 'off', 'start_date' => '2026-12-02'])
+            ->assertForbidden();
+
+        $ids = StaffRequest::where('status', 'open')->pluck('id')->all();
+        $this->assertCount(2, $ids);
+
+        config(['dialyse.planner_attempts' => 2]);
+        $this->actingAs($this->admin)->post(route('roster.generate', $roster), ['mode' => 'replace', 'approve' => $ids])->assertSessionHasNoErrors();
+
+        $early = RosterEntry::with('shiftCode')->where(['employee_id' => $this->anna->id, 'date' => '2026-12-09'])->first();
+        $this->assertSame('early', $early->shiftCode->group->value);
+        $this->assertTrue($early->locked);
+        $off = RosterEntry::with('shiftCode')->where('employee_id', $this->daniel->id)->whereIn('date', ['2026-12-11', '2026-12-12'])->get();
+        $this->assertSame(['F', 'F'], $off->pluck('shiftCode.code')->all());
+
+        // a wish entered by mistake can be removed while open
+        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_id' => $this->anna->id, 'option' => 'late', 'start_date' => '2026-12-15']);
+        $wrong = StaffRequest::where('status', 'open')->first();
+        $this->actingAs($this->admin)->delete(route('roster.wishes.destroy', [$roster, $wrong]))->assertRedirect();
+        $this->assertNull($wrong->fresh());
+    }
+
     public function test_others_cannot_withdraw_or_decide(): void
     {
         $this->submit(['type' => 'wish_off', 'start_date' => '2026-11-20']);

@@ -23,6 +23,8 @@
         <env name="APP_LOCALE" value="en"/>
         <!-- the test team has 12 people: a small unit with 2 + 2 in the main unit -->
         <env name="DIALYSE_MAIN_STAFFING" value="2"/>
+        <!-- 12 people cannot cover every Saturday with 2 Saturdays off each -->
+        <env name="DIALYSE_SATURDAYS_OFF" value="1"/>
         <env name="APP_FAKER_LOCALE" value="en_US"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

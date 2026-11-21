@@ -22,7 +22,7 @@ composer run dev
 | Doctor | doctor@dialyse.test |
 | Staff | first.last@dialyse.test, e.g. katrin.albrecht@dialyse.test (core), jana.lehmann@dialyse.test, heike.sommer@dialyse.test (50 %), lena.pohl@dialyse.test (trainee) |
 
-`php artisan migrate:fresh --seed` creates a fictional demo team of 25 (`StaffSeeder` – no real staff data in the repository) and rosters for
+`php artisan migrate:fresh --seed` creates a fictional demo team of 34 (`StaffSeeder` – no real staff data in the repository) and rosters for
 November 2026 (published) and December 2026 (draft), both filled by the planner.
 Tests use a separate fictional team (`UserAndEmployeeSeeder`).
 
@@ -38,6 +38,8 @@ The active locale comes from `users.locale` (`SetLocale` middleware).
 - EGE: Mon/Wed/Fri 2 early + 2 late, Tue/Thu/Sat 2 early.
 - Main unit: 5 early + 5 late, rooms 2 + 1 + 2 (room 1: 2, room 2: 1, room 3: 2); exactly 5 per shift by default (people may end the month with minus hours); `DIALYSE_PLANNER_TOP_UP=true` adds extra people until everyone reaches their target hours.
 - Peritoneal dialysis: EGE on Tue/Thu/Sat only with staff marked "Peritoneal dialysis (PD)" (`dialyse.pd_weekdays`).
+- Saturdays: everyone keeps 2 Saturdays per month free (`dialyse.saturdays_off_per_month`).
+- Paper wish list: the admin enters wishes in the generate dialog ("Early on the 20th"); a wished early/late shift fixes the shift, the room follows the 2 + 1 + 2 pattern.
 - Wish days off: at most 2 per person and month (`dialyse.wish_off_per_month`). Open wishes are listed in the generate dialog; ticked ones are approved first and stay fixed.
 - SOLL = working days (Mon–Fri without holidays) × daily hours, e.g. 22 × 8 h = 176 h; shown as a tooltip in the roster and on "My schedule".
 - "Always in EGE" (employee setting): the person is only planned in the EGE (demo: Sabine Vogt, 70 %).

@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\DB;
  *  5. At least 11 h rest between shifts (no early shift after a late shift).
  *  6. Shifts per calendar week ≤ the employment % allows (100 % → 5, 80 % → 4 …), so part-timers
  *     work evenly every week instead of 5 days one week and 0 the next.
+ *  7. Everyone keeps at least 2 Saturdays per month off (config dialyse.saturdays_off_per_month).
  *
  * Soft goals (scored)
  *  - Shifts are shared fairly: whoever is furthest below their target hours (SOLL) gets the next one.
@@ -79,6 +80,11 @@ class RosterPlanner
     private array $weekOf;
 
     private int $mainId;
+
+    /** Saturday shifts one person may work this month (Saturdays minus the ones that must stay free). */
+    private int $saturdayMax;
+
+    private string $mode;
 
     private int $egeId;
 
@@ -142,6 +148,7 @@ class RosterPlanner
             }
         }
 
+        $this->mode = $mode;
         $this->days = [];
         $this->weekOf = [];
         $weekIndex = -1;
@@ -156,6 +163,9 @@ class RosterPlanner
             }
             $this->weekOf[$i] = $weekIndex;
         }
+
+        $saturdays = count(array_filter($this->days, fn (CarbonImmutable $d) => $d->isSaturday()));
+        $this->saturdayMax = max(0, $saturdays - (int) config('dialyse.saturdays_off_per_month'));
 
         $rules = StaffingRule::where('required', '>', 0)->get();
         $this->slots = [];
@@ -192,6 +202,7 @@ class RosterPlanner
             if ($keep && isset($dayIndex[$entry->date->toDateString()])) {
                 $this->fixed[$entry->employee_id][$dayIndex[$entry->date->toDateString()]] = [
                     'code' => $entry->shiftCode, 'location' => $entry->location_id ?? $entry->shiftCode->location_id, 'group' => $entry->shiftCode->group->value,
+                    'id' => $entry->id,
                 ];
             }
         }
@@ -252,6 +263,7 @@ class RosterPlanner
             foreach ($this->fixed[$id] ?? [] as $i => $cell) {
                 if ($this->isShift($cell['code'])) {
                     $week[$id][$this->weekOf[$i]] = ($week[$id][$this->weekOf[$i]] ?? 0) + 1;
+                    $saturday[$id] += $this->days[$i]->isSaturday() ? 1 : 0;
                 }
             }
         }
@@ -337,6 +349,9 @@ class RosterPlanner
                     if (($week[$id][$w] ?? 0) >= $this->emp[$id]['cap']) {
                         continue;
                     }
+                    if ($day->isSaturday() && $saturday[$id] >= $this->saturdayMax) {
+                        continue;
+                    }
                     foreach (['early', 'late'] as $g) {
                         if (! isset($this->groupsByDay[$i][$g]) || ! $this->restAllows($id, $i, $g, $assign)) {
                             continue;
@@ -360,6 +375,7 @@ class RosterPlanner
                 $count[$id]++;
                 $week[$id][$this->weekOf[$i]] = ($week[$id][$this->weekOf[$i]] ?? 0) + 1;
                 $late[$id] += $g === 'late' ? 1 : 0;
+                $saturday[$id] += $this->days[$i]->isSaturday() ? 1 : 0;
             }
         }
 
@@ -416,6 +432,9 @@ class RosterPlanner
             }
             if (($week[$id][$w] ?? 0) >= $p['cap'] + $relax) {
                 continue;
+            }
+            if ($isSaturday && $saturday[$id] >= $this->saturdayMax) {
+                continue; // keeps 2 Saturdays a month free
             }
             if ($relax === 0 && $count[$id] >= $this->need[$id]) {
                 continue;
@@ -554,14 +573,27 @@ class RosterPlanner
 
             $rows = [];
             foreach ($this->days as $i => $day) {
-                // people per room (fixed cells first); 5 people → room 1: 2, room 2: 1, room 3: 2
+                // people per room (fixed cells first); 5 people → room 1: 2, room 2: 1, room 3: 2.
+                // Fixed main-unit shifts (wishes like "early on the 20th") only fix the shift, not the room:
+                // when re-planning they get their room from the same pattern.
                 $roomCount = [];
                 foreach ($this->employees as $id => $e) {
                     $cell = $this->fixed[$id][$i] ?? null;
-                    if ($cell && $this->isShift($cell['code'])) {
-                        $key = ($cell['location'] ?? $this->mainId).':'.$cell['code']->group->value;
-                        $roomCount[$key][$cell['code']->id] = ($roomCount[$key][$cell['code']->id] ?? 0) + 1;
+                    if (! $cell || ! $this->isShift($cell['code'])) {
+                        continue;
                     }
+                    $g = $cell['code']->group->value;
+                    $key = ($cell['location'] ?? $this->mainId).':'.$g;
+                    $codeId = $cell['code']->id;
+                    $isRoom = ($cell['location'] ?? $this->mainId) === $this->mainId
+                        && in_array($codeId, array_map(fn ($c) => $c->id, $this->roomCodes[$g] ?? []), true);
+                    if ($isRoom && $this->mode === self::MODE_REPLACE) {
+                        $codeId = $this->pickRoom($this->roomCodes[$g], $roomCount[$key] ?? []);
+                        if ($codeId !== $cell['code']->id) {
+                            RosterEntry::whereKey($cell['id'])->update(['shift_code_id' => $codeId]);
+                        }
+                    }
+                    $roomCount[$key][$codeId] = ($roomCount[$key][$codeId] ?? 0) + 1;
                 }
 
                 foreach ($this->employees as $id => $e) {

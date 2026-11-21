@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 /**
- * Local demo team: 25 FICTIONAL employees (no real staff data in the code base).
- * Structure mirrors a real dialysis unit: 3 core people, mostly 100 % nurses,
+ * Local demo team: 34 FICTIONAL employees (no real staff data in the code base).
+ * Structure mirrors a real dialysis unit: 5 core people, mostly 100 % nurses,
  * some part-timers (80/70/50/30 %) and 4 trainees.
  *
  * Local development only: every account uses the password "password".
@@ -36,7 +36,12 @@ class StaffSeeder extends Seeder
             ['Katrin', 'Albrecht', 'nurse', 100, true, true],
             ['Murat', 'Demir', 'nurse', 100, true, true],
             ['Jana', 'Lehmann', 'nurse', 100, true, true],
+            ['Florian', 'Becker', 'nurse', 100, true, true],
+            ['Svenja', 'Krüger', 'nurse', 100, true, true],
             // 100 %
+            ['Emre', 'Yıldız', 'nurse', 100, false, true],
+            ['Lukas', 'Brandl', 'nurse', 100, false, false],
+            ['Ana', 'Petrović', 'nurse', 100, false, true],
             ['Elif', 'Aydın', 'nurse', 100, false, true],
             ['Tobias', 'Brandt', 'nurse', 100, false, true],
             ['Mira', 'Kovač', 'nurse', 100, false, true],
@@ -50,11 +55,15 @@ class StaffSeeder extends Seeder
             ['Monika', 'Engel', 'nurse', 80, false, true],
             ['Patrick', 'Lorenz', 'nurse', 80, false, true],
             ['Vesna', 'Marić', 'nurse', 80, false, false],
+            ['Katharina', 'Roth', 'nurse', 80, false, true],
+            ['Daniel', 'Vogel', 'nurse', 80, false, false],
+            ['Fatima', 'Haddad', 'nurse', 60, false, true],
             ['Sabine', 'Vogt', 'nurse', 70, false, true], // always planned in the EGE (see $egeOnly)
             ['Claudia', 'Busch', 'nurse', 70, false, true],
             ['Rina', 'Berisha', 'nurse', 70, false, true],
             ['Heike', 'Sommer', 'nurse', 50, false, true],
             ['Oliver', 'Graf', 'nurse', 50, false, false],
+            ['Selin', 'Kaya', 'nurse', 50, false, true],
             ['Ursula', 'Franke', 'nurse', 30, false, false],
             // trainees (Azubis)
             ['Lena', 'Pohl', 'trainee', 100, false, false],
@@ -66,7 +75,7 @@ class StaffSeeder extends Seeder
         // people who only ever work in the EGE
         $egeOnly = ['Sabine Vogt'];
         // qualified for peritoneal dialysis (EGE on Tue / Thu / Sat)
-        $pd = ['Sabine Vogt', 'Elif Aydın', 'Arben Rexhepi', 'Monika Engel', 'Rina Berisha', 'Heike Sommer'];
+        $pd = ['Sabine Vogt', 'Elif Aydın', 'Arben Rexhepi', 'Monika Engel', 'Rina Berisha', 'Heike Sommer', 'Svenja Krüger', 'Ana Petrović'];
 
         foreach ($staff as $i => [$first, $last, $role, $pct, $core, $ege]) {
             $user = User::updateOrCreate(['email' => Str::slug("$first $last", '.').'@dialyse.test'], [

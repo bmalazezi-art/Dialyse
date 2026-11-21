@@ -1,14 +1,16 @@
+import { NativeSelect } from '@/components/form-field';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { router, usePage } from '@inertiajs/react';
-import { CalendarCheck, CalendarOff, Check, CheckCircle2, ChevronDown, Loader2, Palmtree, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { CalendarCheck, CalendarOff, Check, CheckCircle2, ChevronDown, Loader2, Palmtree, Plus, Sparkles, X } from 'lucide-react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 
 type Mode = 'replace' | 'fill_empty';
-const RULES = ['fixed', 'coverage', 'ege', 'pd', 'core', 'rest', 'weeks', 'fair'] as const;
+const RULES = ['fixed', 'coverage', 'ege', 'pd', 'core', 'rest', 'weeks', 'saturdays', 'fair'] as const;
 
 export interface OpenWish {
     id: number;
@@ -17,6 +19,7 @@ export interface OpenWish {
     start_date: string;
     end_date: string;
     code: string | null;
+    option: 'early' | 'late' | 'ege_early' | 'ege_late' | null;
     message: string | null;
 }
 
@@ -28,12 +31,16 @@ export function GenerateDialog({
     onClose,
     monthLabel,
     wishes,
+    month,
+    employees,
 }: {
     rosterId: number;
     open: boolean;
     onClose: () => void;
     monthLabel: string;
     wishes: OpenWish[];
+    month: string;
+    employees: { id: number; name: string }[];
 }) {
     const { t, locale } = useTranslation();
     const { errors } = usePage().props as { errors: Record<string, string> };
@@ -52,6 +59,15 @@ export function GenerateDialog({
             else next.add(id);
             return next;
         });
+    // wishes added while the dialog is open are ticked automatically
+    const seen = useRef(new Set(wishes.map((w) => w.id)));
+    useEffect(() => {
+        const fresh = wishes.filter((w) => !seen.current.has(w.id));
+        fresh.forEach((w) => seen.current.add(w.id));
+        if (fresh.length > 0) setApprove((s) => new Set([...s, ...fresh.map((w) => w.id)]));
+    }, [wishes]);
+    const remove = (id: number) => router.delete(route('roster.wishes.destroy', [rosterId, id]), { preserveScroll: true, preserveState: true });
+
     const allOn = wishes.length > 0 && approve.size === wishes.length;
 
     const generate = () =>
@@ -91,6 +107,7 @@ export function GenerateDialog({
                                 </button>
                             )}
                         </div>
+                        <AddWish rosterId={rosterId} month={month} employees={employees} />
                         {wishes.length === 0 ? (
                             <p className="text-muted-foreground bg-muted/40 rounded-lg border border-dashed p-3 text-sm">
                                 {t('generate.wishes.empty')}
@@ -103,7 +120,7 @@ export function GenerateDialog({
                                         const Icon = WISH_ICON[w.type];
                                         const on = approve.has(w.id);
                                         return (
-                                            <li key={w.id}>
+                                            <li key={w.id} className="flex items-center">
                                                 <button
                                                     type="button"
                                                     role="checkbox"
@@ -127,7 +144,7 @@ export function GenerateDialog({
                                                         <span className="block truncate font-medium">{w.employee}</span>
                                                         <span className="text-muted-foreground block truncate text-xs">
                                                             {t(`request.type.${w.type}`)}
-                                                            {w.code && ` · ${w.code}`}
+                                                            {w.option ? ` · ${t(`generate.wishes.option.${w.option}`)}` : w.code && ` · ${w.code}`}
                                                             {w.message && ` · „${w.message}“`}
                                                         </span>
                                                     </span>
@@ -135,6 +152,15 @@ export function GenerateDialog({
                                                         {fmt(w.start_date)}
                                                         {w.end_date !== w.start_date && ` – ${fmt(w.end_date)}`}
                                                     </span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => remove(w.id)}
+                                                    className="text-muted-foreground hover:text-destructive mr-2 shrink-0 rounded p-1"
+                                                    aria-label={t('generate.wishes.remove')}
+                                                    title={t('generate.wishes.remove')}
+                                                >
+                                                    <X className="size-4" />
                                                 </button>
                                             </li>
                                         );
@@ -207,5 +233,125 @@ export function GenerateDialog({
                 </footer>
             </DialogContent>
         </Dialog>
+    );
+}
+
+const OPTIONS = ['early', 'late', 'ege_early', 'ege_late', 'off'] as const;
+
+/** Wishes from the paper list at the counter, entered by the admin ("Bajram: early on the 20th"). */
+function AddWish({ rosterId, month, employees }: { rosterId: number; month: string; employees: { id: number; name: string }[] }) {
+    const { t } = useTranslation();
+    const { errors } = usePage().props as { errors: Record<string, string> };
+    const [open, setOpen] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [employeeId, setEmployeeId] = useState('');
+    const [option, setOption] = useState<(typeof OPTIONS)[number]>('early');
+    const [start, setStart] = useState('');
+    const [end, setEnd] = useState('');
+    const [message, setMessage] = useState('');
+
+    const first = `${month}-01`;
+    const [y, m] = month.split('-').map(Number);
+    const last = `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+
+    const submit = (e: FormEvent) => {
+        e.preventDefault();
+        router.post(
+            route('roster.wishes.store', rosterId),
+            { employee_id: employeeId, option, start_date: start, end_date: option === 'off' ? end || start : null, message },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onStart: () => setBusy(true),
+                onFinish: () => setBusy(false),
+                // keep the person: often several wishes of the same person follow
+                onSuccess: () => {
+                    setStart('');
+                    setEnd('');
+                    setMessage('');
+                },
+            },
+        );
+    };
+
+    if (!open) {
+        return (
+            <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="text-primary hover:bg-primary/5 flex items-center justify-center gap-1.5 rounded-lg border border-dashed px-3 py-2 text-sm font-medium"
+            >
+                <Plus className="size-4" /> {t('generate.wishes.add')}
+            </button>
+        );
+    }
+
+    const error = errors.employee_id ?? errors.option ?? errors.start_date ?? errors.end_date;
+
+    return (
+        <form onSubmit={submit} className="bg-muted/30 grid gap-3 rounded-lg border p-3">
+            <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">{t('generate.wishes.add')}</span>
+                <span className="text-muted-foreground text-xs">{t('generate.wishes.add_hint')}</span>
+            </div>
+            <NativeSelect value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required aria-label={t('generate.wishes.person')}>
+                <option value="">{t('generate.wishes.person')} …</option>
+                {employees.map((e) => (
+                    <option key={e.id} value={e.id}>
+                        {e.name}
+                    </option>
+                ))}
+            </NativeSelect>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('generate.wishes.what')}>
+                {OPTIONS.map((o) => (
+                    <button
+                        key={o}
+                        type="button"
+                        role="radio"
+                        aria-checked={option === o}
+                        onClick={() => setOption(o)}
+                        className={cn(
+                            'rounded-md border px-2.5 py-1 text-xs font-medium',
+                            option === o ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted',
+                        )}
+                    >
+                        {t(`generate.wishes.option.${o}`)}
+                    </button>
+                ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+                <Input
+                    type="date"
+                    value={start}
+                    min={first}
+                    max={last}
+                    onChange={(e) => setStart(e.target.value)}
+                    required
+                    aria-label={t('generate.wishes.from')}
+                />
+                {option === 'off' ? (
+                    <Input
+                        type="date"
+                        value={end}
+                        min={start || first}
+                        max={last}
+                        onChange={(e) => setEnd(e.target.value)}
+                        aria-label={t('generate.wishes.to')}
+                        placeholder={t('generate.wishes.to')}
+                    />
+                ) : (
+                    <Input value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('generate.wishes.note')} maxLength={200} />
+                )}
+            </div>
+            {error && <p className="text-sm text-red-600">{error}</p>}
+            <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
+                    {t('common.cancel')}
+                </Button>
+                <Button type="submit" size="sm" disabled={busy || !employeeId || !start}>
+                    {busy ? <Loader2 className="animate-spin" /> : <Plus />} {t('generate.wishes.save')}
+                </Button>
+            </div>
+        </form>
     );
 }

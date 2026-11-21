@@ -178,6 +178,8 @@ export default function RosterIndex(props: RosterPageProps) {
                     onClose={() => setGenerateOpen(false)}
                     monthLabel={monthLabel}
                     wishes={props.openWishes}
+                    month={month}
+                    employees={employees.map((e) => ({ id: e.id, name: e.name }))}
                 />
             )}
 

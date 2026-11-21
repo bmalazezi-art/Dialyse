@@ -79,6 +79,8 @@ class RosterController extends Controller
                 'start_date' => $r->start_date->toDateString(),
                 'end_date' => $r->end_date->toDateString(),
                 'code' => $r->shiftCode?->code,
+                // "early" / "late" / "ege_early" / "ege_late" for wishes entered as a shift (the room is not fixed)
+                'option' => array_search($r->shiftCode?->code, RosterWishController::OPTIONS, true) ?: null,
                 'message' => $r->message,
             ])->values()->all();
     }

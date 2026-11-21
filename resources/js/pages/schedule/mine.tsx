@@ -86,6 +86,7 @@ interface Props extends RequestFormOptions {
         target: number;
         target_days: number;
         daily_hours: number;
+        actual_days: number;
         balance_prev: number;
         paid: number;
         balance_new: number;
@@ -175,6 +176,9 @@ export default function MySchedule(props: Props) {
                                     </Value>
                                     <Bar pct={(summary.actual / (summary.target || 1)) * 100} className="bg-primary" />
                                     <p className="text-muted-foreground mt-1.5 text-xs">
+                                        {t('balance.actual_formula', { days: summary.actual_days, total: formatNumber(summary.actual, 2) })}
+                                    </p>
+                                    <p className="text-muted-foreground text-xs">
                                         {t('balance.target_formula', {
                                             days: summary.target_days,
                                             hours: formatNumber(summary.daily_hours, 2),

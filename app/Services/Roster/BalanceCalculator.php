@@ -22,7 +22,7 @@ class BalanceCalculator
 {
     /**
      * @param  Collection<int, Employee>  $employees
-     * @return array<int, array{actual: float, target: float, target_days: int, daily_hours: float, paid: float, balance_prev: float, balance_new: float, vacation_left: float}>
+     * @return array<int, array{actual: float, target: float, target_days: int, daily_hours: float, actual_days: int, paid: float, balance_prev: float, balance_new: float, vacation_left: float}>
      */
     public function forMonth(int $year, int $month, Collection $employees): array
     {
@@ -64,6 +64,7 @@ class BalanceCalculator
                 // for the explanation "22 working days × 8 h = 176 h"
                 'target_days' => $current[$employee->id]['target_days'],
                 'daily_hours' => round(WorkTime::dailyHours($employee), 2),
+                'actual_days' => $current[$employee->id]['actual_days'],
                 'paid' => $paid,
                 'balance_prev' => $prev,
                 'balance_new' => round($prev + $actual - $targetHours - $paid, 2),
@@ -74,7 +75,7 @@ class BalanceCalculator
         return $result;
     }
 
-    /** @return array<int, array{actual: float, target: float, target_days: int, paid: float}> */
+    /** @return array<int, array{actual: float, actual_days: int, target: float, target_days: int, paid: float}> */
     private function monthTotals(int $year, int $month, Collection $employees): array
     {
         $start = CarbonImmutable::create($year, $month, 1);
@@ -91,15 +92,19 @@ class BalanceCalculator
         $totals = [];
         foreach ($employees as $employee) {
             $actual = 0.0;
+            $actualDays = 0; // days with credited hours (shifts, vacation, sick …)
             $unpaidDays = 0;
             foreach ($entries->get($employee->id, collect()) as $entry) {
-                $actual += WorkTime::creditedHours($entry->shiftCode, (float) $entry->extra_hours, $employee);
+                $hours = WorkTime::creditedHours($entry->shiftCode, (float) $entry->extra_hours, $employee);
+                $actual += $hours;
+                $actualDays += $hours > 0 ? 1 : 0;
                 if (WorkTime::reducesTarget($entry->shiftCode) && $entry->date->isWeekday() && ! isset($holidays[$entry->date->toDateString()])) {
                     $unpaidDays++;
                 }
             }
             $totals[$employee->id] = [
                 'actual' => $actual,
+                'actual_days' => $actualDays,
                 'target_days' => max(0, WorkTime::workingDays($year, $month, $holidays) - $unpaidDays),
                 'target' => round(max(0, WorkTime::targetHours($employee, $year, $month, $holidays) - $unpaidDays * WorkTime::dailyHours($employee)), 2),
                 'paid' => (float) ($paid[$employee->id] ?? 0),
