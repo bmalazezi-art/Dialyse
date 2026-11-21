@@ -1,6 +1,7 @@
 import AppLogoIcon from '@/components/app-logo-icon';
 import { useTranslation } from '@/lib/i18n';
-import { Link } from '@inertiajs/react';
+import { type SharedData } from '@/types';
+import { Link, usePage } from '@inertiajs/react';
 import { ArrowLeftRight, CalendarDays, Inbox, ShieldCheck } from 'lucide-react';
 
 interface AuthLayoutProps {
@@ -32,9 +33,10 @@ const CHIP: Record<string, string> = {
 /** Sign-in pages: brand panel with what the app does (left, large screens) and the form (right). */
 export default function AuthSplitLayout({ children, title, description }: AuthLayoutProps) {
     const { t } = useTranslation();
+    const staffLogin = usePage<SharedData>().props.staffLogin === true;
     const features = [
         { icon: CalendarDays, text: t('auth.brand.feature_roster') },
-        { icon: Inbox, text: t('auth.brand.feature_requests') },
+        { icon: Inbox, text: staffLogin ? t('auth.brand.feature_requests') : t('auth.brand.feature_wishes') },
         { icon: ArrowLeftRight, text: t('auth.brand.feature_changes') },
         { icon: ShieldCheck, text: t('auth.brand.feature_privacy') },
     ];
@@ -101,7 +103,9 @@ export default function AuthSplitLayout({ children, title, description }: AuthLa
                     </div>
                 </div>
 
-                <p className="relative mt-auto pt-6 text-xs text-white/60 [@media(min-height:821px)]:mt-6">{t('auth.brand.footer')}</p>
+                <p className="relative mt-auto pt-6 text-xs text-white/60 [@media(min-height:821px)]:mt-6">
+                    {staffLogin ? t('auth.brand.footer') : t('auth.brand.footer_admin')}
+                </p>
             </aside>
 
             {/* Form */}

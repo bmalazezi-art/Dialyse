@@ -22,6 +22,10 @@ composer run dev
 | Doctor | doctor@dialyse.test |
 | Staff | first.last@dialyse.test, e.g. katrin.albrecht@dialyse.test (core), jana.lehmann@dialyse.test, heike.sommer@dialyse.test (50 %), lena.pohl@dialyse.test (trainee) |
 
+**Currently only the admin signs in** (`DIALYSE_STAFF_LOGIN=false`, the default). Doctor and staff accounts exist in the demo data
+but cannot sign in; new nurses need no email or password. Set `DIALYSE_STAFF_LOGIN=true` to switch staff and doctor logins on
+(own schedule, requests, read-only roster) – everything for that is already built.
+
 `php artisan migrate:fresh --seed` creates a fictional demo team of 34 (`StaffSeeder` – no real staff data in the repository) and rosters for
 November 2026 (published) and December 2026 (draft), both filled by the planner.
 Tests use a separate fictional team (`UserAndEmployeeSeeder`).

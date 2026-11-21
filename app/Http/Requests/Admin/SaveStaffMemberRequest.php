@@ -25,15 +25,17 @@ class SaveStaffMemberRequest extends FormRequest
         /** @var User|null $member */
         $member = $this->route('user');
         $inRoster = $this->boolean('in_roster');
+        // people without a login (staff logins switched off) need no email or password
+        $login = config('dialyse.staff_login') || $this->input('access_role') === UserRole::Admin->value;
 
         return [
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($member?->id)],
+            'email' => [Rule::requiredIf($login && ! $member), 'nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($member?->id)],
             'access_role' => ['required', Rule::enum(UserRole::class)],
             // New people normally get an invitation email and choose their own password.
             'send_invite' => ['boolean'],
-            'password' => [Rule::requiredIf(! $member && ! $this->boolean('send_invite')), 'nullable', 'string', Password::min(8)],
+            'password' => [Rule::requiredIf($login && ! $member && ! $this->boolean('send_invite')), 'nullable', 'string', Password::min(8)],
             'in_roster' => ['boolean'],
             'role' => [Rule::requiredIf($inRoster), 'nullable', Rule::enum(EmployeeRole::class)],
             'employment_pct' => [Rule::requiredIf($inRoster), 'nullable', 'integer', 'min:5', 'max:100'],

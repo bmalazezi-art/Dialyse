@@ -365,7 +365,7 @@
     "auth.brand.unit": "Dialysis unit · duty roster",
     "auth.brand.headline": "The dialysis roster – digital and always up to date.",
     "auth.brand.subline": "Replaces the paper roster: planned fairly, changed transparently, visible to everyone right away.",
-    "auth.brand.feature_roster": "See your schedule any time – also on your phone",
+    "auth.brand.feature_roster": "The whole roster at a glance – also on the phone",
     "auth.brand.feature_requests": "Request wishes, vacation and swaps online",
     "auth.brand.feature_changes": "Every change is visible immediately and logged",
     "auth.brand.feature_privacy": "Personal data stays protected (GDPR)",
@@ -482,5 +482,13 @@
     "generate.wishes.option.ege_early": "EGE early",
     "generate.wishes.option.ege_late": "EGE late",
     "generate.wishes.option.off": "Day off",
-    "errors.no_shift_that_day": "There is no such shift on this day (e.g. Sunday)."
+    "errors.no_shift_that_day": "There is no such shift on this day (e.g. Sunday).",
+    "auth.admin_only": "Currently only the unit admin (Stationsleitung) can sign in.",
+    "auth.brand.footer_admin": "Access for the unit admin (Stationsleitung) only.",
+    "auth.brand.feature_wishes": "Wishes from the paper list are entered before planning",
+    "employees.section.person": "Person",
+    "employees.no_login": "no login",
+    "employees.no_login_hint": "Only the unit admin signs in for now – this person needs no email or password. Logins for staff can be switched on later.",
+    "employees.access_hint.no_login": "No login for now.",
+    "employees.stat.pd": "PD qualified"
 }

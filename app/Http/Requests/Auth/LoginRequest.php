@@ -50,6 +50,12 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        if (! Auth::user()->canLogIn()) {
+            Auth::guard('web')->logout();
+
+            throw ValidationException::withMessages(['email' => __('auth.admin_only')]);
+        }
+
         RateLimiter::clear($this->throttleKey());
     }
 

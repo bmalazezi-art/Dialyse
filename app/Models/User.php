@@ -73,6 +73,12 @@ class User extends Authenticatable implements HasLocalePreference
         return $this->role === UserRole::Admin;
     }
 
+    /** Only the admin signs in while staff logins are switched off (config dialyse.staff_login). */
+    public function canLogIn(): bool
+    {
+        return $this->isAdmin() || (bool) config('dialyse.staff_login');
+    }
+
     public function isDoctor(): bool
     {
         return $this->role === UserRole::Doctor;

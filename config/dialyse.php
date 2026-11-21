@@ -2,6 +2,12 @@
 
 return [
     /*
+     * false (current): only the admin (Stationsleitung) signs in; nurses and doctors have no login.
+     * true: staff and doctors sign in too (own schedule, requests, read-only roster).
+     */
+    'staff_login' => (bool) env('DIALYSE_STAFF_LOGIN', false),
+
+    /*
      * Weekly hours of a 100 % position. Target hours per employee = this × employment %.
      * To confirm with the unit (TVöD is 38.5 h, many hospitals use 40 h).
      */

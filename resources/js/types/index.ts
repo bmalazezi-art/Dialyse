@@ -33,6 +33,8 @@ export interface SharedData {
     translations: Record<string, string>;
     flash: { success: string | null };
     openRequests: number | null;
+    /** false: only the admin signs in */
+    staffLogin: boolean;
     [key: string]: unknown;
 }
 

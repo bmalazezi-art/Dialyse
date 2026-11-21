@@ -54,6 +54,8 @@ class HandleInertiaRequests extends Middleware
             'openRequests' => fn () => $request->user()?->can('decide-requests')
                 ? StaffRequest::where('status', RequestStatus::Open)->count()
                 : null,
+            // false: only the admin signs in, people get no login fields / invitations
+            'staffLogin' => (bool) config('dialyse.staff_login'),
             'flash' => fn () => ['success' => $request->session()->get('success')],
             'locale' => app()->getLocale(),
             'translations' => fn () => $this->translations(app()->getLocale()),

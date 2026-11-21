@@ -375,7 +375,7 @@
     "auth.brand.unit": "Station Dialyse · Dienstplan",
     "auth.brand.headline": "Der Dienstplan der Dialyse – digital und immer aktuell.",
     "auth.brand.subline": "Ersetzt den Papier-Dienstplan: fair geplant, nachvollziehbar geändert, sofort für alle sichtbar.",
-    "auth.brand.feature_roster": "Eigenen Dienstplan jederzeit einsehen – auch am Handy",
+    "auth.brand.feature_roster": "Der ganze Dienstplan im Blick – auch am Handy",
     "auth.brand.feature_requests": "Wünsche, Urlaub und Diensttausch online beantragen",
     "auth.brand.feature_changes": "Änderungen sofort sichtbar und protokolliert",
     "auth.brand.feature_privacy": "Persönliche Daten bleiben geschützt (DSGVO)",
@@ -492,5 +492,13 @@
     "generate.wishes.option.ege_early": "EGE früh",
     "generate.wishes.option.ege_late": "EGE spät",
     "generate.wishes.option.off": "Frei",
-    "errors.no_shift_that_day": "An diesem Tag gibt es diesen Dienst nicht (z. B. Sonntag)."
+    "errors.no_shift_that_day": "An diesem Tag gibt es diesen Dienst nicht (z. B. Sonntag).",
+    "auth.admin_only": "Derzeit kann sich nur die Stationsleitung anmelden.",
+    "auth.brand.footer_admin": "Zugang nur für die Stationsleitung.",
+    "auth.brand.feature_wishes": "Wünsche aus der Papierliste vor dem Planen eintragen",
+    "employees.section.person": "Person",
+    "employees.no_login": "kein Login",
+    "employees.no_login_hint": "Derzeit meldet sich nur die Stationsleitung an – diese Person braucht keine E-Mail und kein Passwort. Logins für das Team können später eingeschaltet werden.",
+    "employees.access_hint.no_login": "Derzeit ohne Login.",
+    "employees.stat.pd": "PD-qualifiziert"
 }

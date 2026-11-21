@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveStaffMemberRequest;
 use App\Models\Employee;
@@ -20,6 +21,9 @@ use Inertia\Response;
  */
 class StaffMemberController extends Controller
 {
+    /** Placeholder email domain for people without a login. */
+    public const NO_LOGIN_DOMAIN = 'kein-login.local';
+
     public function index(): Response
     {
         $members = User::with('employee')->get()
@@ -35,13 +39,14 @@ class StaffMemberController extends Controller
 
     public function store(SaveStaffMemberRequest $request, Invitations $invitations): RedirectResponse
     {
-        $invite = $request->boolean('send_invite');
+        $login = config('dialyse.staff_login') || $request->validated('access_role') === UserRole::Admin->value;
+        $invite = $login && $request->boolean('send_invite');
 
         $user = DB::transaction(function () use ($request, $invite) {
             $user = User::create([
                 ...$this->userAttributes($request),
                 // with an invitation the person sets the password; until then nobody knows this one
-                'password' => $invite ? Str::password(40) : $request->validated('password'),
+                'password' => $invite || ! $request->filled('password') ? Str::password(40) : $request->validated('password'),
                 'email_verified_at' => now(),
                 'locale' => 'de',
             ]);
@@ -70,6 +75,7 @@ class StaffMemberController extends Controller
     /** (Re)send the invitation – also the way to help someone who forgot their password. */
     public function invite(User $user, Invitations $invitations): RedirectResponse
     {
+        abort_unless($user->canLogIn(), 422); // no logins for this person right now
         $invitations->send($user);
 
         return back()->with('success', __('flash.invited', ['email' => $user->email]));
@@ -100,9 +106,16 @@ class StaffMemberController extends Controller
 
     private function userAttributes(SaveStaffMemberRequest $request): array
     {
+        $name = trim($request->validated('first_name').' '.$request->validated('last_name'));
+        /** @var User|null $member */
+        $member = $request->route('user');
+
         return [
-            'name' => trim($request->validated('first_name').' '.$request->validated('last_name')),
-            'email' => $request->validated('email'),
+            'name' => $name,
+            // without a login the email is optional: keep the old one or use an internal placeholder
+            'email' => $request->validated('email')
+                ?: $member?->email
+                ?: Str::slug($name, '.').'.'.Str::lower(Str::random(6)).'@'.self::NO_LOGIN_DOMAIN,
             'role' => $request->validated('access_role'),
         ];
     }
@@ -136,7 +149,7 @@ class StaffMemberController extends Controller
             'id' => $user->id,
             'first_name' => $first,
             'last_name' => $last,
-            'email' => $user->email,
+            'email' => str_ends_with($user->email, '@'.self::NO_LOGIN_DOMAIN) ? '' : $user->email,
             'access_role' => $user->role->value,
             // active = chose own password; invited = link sent, not used yet; password = set by the admin
             'account_status' => $user->activated_at ? 'active' : ($user->invited_at ? 'invited' : 'password'),

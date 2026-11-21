@@ -8,7 +8,8 @@ import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/app-layout';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { Head, router, useForm } from '@inertiajs/react';
+import { type SharedData } from '@/types';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     Building2,
     CalendarDays,
@@ -129,6 +130,7 @@ export default function EmployeesIndex({ members, fullTimeWeeklyHours }: Props) 
     const team = members.filter((m) => m.in_roster && m.active);
     const fte = team.reduce((sum, m) => sum + (m.employment_pct ?? 0) / 100, 0);
     const invited = members.filter((m) => m.account_status === 'invited').length;
+    const staffLogin = useStaffLogin();
 
     const visible = useMemo(() => {
         const q = query.trim().toLowerCase();
@@ -168,7 +170,11 @@ export default function EmployeesIndex({ members, fullTimeWeeklyHours }: Props) 
                     <Stat icon={Star} label={t('employees.stat.core')} value={team.filter((m) => m.is_core).length} />
                     <Stat icon={GraduationCap} label={t('employees.stat.trainees')} value={team.filter((m) => m.role === 'trainee').length} />
                     <Stat icon={Building2} label={t('employees.stat.ege')} value={team.filter((m) => m.can_work_ege).length} />
-                    <Stat icon={MailCheck} label={t('employees.stat.invited')} value={invited} highlight={invited > 0} />
+                    {staffLogin ? (
+                        <Stat icon={MailCheck} label={t('employees.stat.invited')} value={invited} highlight={invited > 0} />
+                    ) : (
+                        <Stat icon={Droplets} label={t('employees.stat.pd')} value={team.filter((m) => m.can_do_pd).length} />
+                    )}
                 </div>
 
                 {/* Filters + search */}
@@ -319,6 +325,7 @@ function Stat({
 
 function PersonCell({ member: m }: { member: Member }) {
     const { t } = useTranslation();
+    const login = useStaffLogin() || m.access_role === 'admin';
     const name = `${m.first_name} ${m.last_name}`;
     return (
         <div className="flex min-w-0 items-center gap-3">
@@ -329,7 +336,7 @@ function PersonCell({ member: m }: { member: Member }) {
                     {m.is_core && <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-400" aria-label={t('employees.core')} />}
                 </div>
                 <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
-                    <span className="truncate">{m.email}</span>
+                    <span className="truncate">{login ? m.email : t('employees.no_login')}</span>
                     {m.account_status === 'invited' && (
                         <span className="shrink-0 rounded bg-amber-100 px-1.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                             {t('employees.status.invited')}
@@ -417,6 +424,7 @@ function Badges({ member: m }: { member: Member }) {
 
 function RowMenu({ member, onEdit, onInvite }: { member: Member; onEdit: () => void; onInvite: () => void }) {
     const { t } = useTranslation();
+    const login = useStaffLogin() || member.access_role === 'admin';
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -428,9 +436,11 @@ function RowMenu({ member, onEdit, onInvite }: { member: Member; onEdit: () => v
                 <DropdownMenuItem onSelect={onEdit}>
                     <Pencil /> {t('common.edit')}
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={onInvite}>
-                    <Mail /> {member.account_status === 'active' ? t('employees.send_reset') : t('employees.send_invite')}
-                </DropdownMenuItem>
+                {login && (
+                    <DropdownMenuItem onSelect={onInvite}>
+                        <Mail /> {member.account_status === 'active' ? t('employees.send_reset') : t('employees.send_invite')}
+                    </DropdownMenuItem>
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -447,6 +457,7 @@ const ACCESS: { key: AccessRole; icon: typeof Users }[] = [
 function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member | null; fullTimeWeeklyHours: number; onClose: () => void }) {
     const { t, formatNumber } = useTranslation();
     const [showPassword, setShowPassword] = useState(false);
+    const staffLogin = useStaffLogin();
     const { data, setData, post, put, processing, errors, isDirty } = useForm<MemberForm>(
         member
             ? {
@@ -477,6 +488,8 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
     };
 
     const name = `${data.first_name} ${data.last_name}`.trim();
+    // without staff logins only the admin gets email / password
+    const login = staffLogin || data.access_role === 'admin';
     const pct = Math.min(100, Math.max(0, Number(data.employment_pct) || 0));
     const weekly = (fullTimeWeeklyHours * pct) / 100;
 
@@ -540,7 +553,7 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
 
                 <form onSubmit={submit} id="member-form" className="grid min-h-0 flex-1 content-start gap-7 overflow-y-auto px-5 py-5 sm:px-6">
                     {/* Login & access */}
-                    <Section icon={KeyRound} title={t('employees.section.account')}>
+                    <Section icon={KeyRound} title={login ? t('employees.section.account') : t('employees.section.person')}>
                         <div className="grid gap-4 sm:grid-cols-2">
                             <FormField id="first_name" label={t('employees.field.first_name')} error={errors.first_name}>
                                 <Input id="first_name" value={data.first_name} onChange={(e) => setData('first_name', e.target.value)} required />
@@ -548,19 +561,21 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                             <FormField id="last_name" label={t('employees.field.last_name')} error={errors.last_name}>
                                 <Input id="last_name" value={data.last_name} onChange={(e) => setData('last_name', e.target.value)} required />
                             </FormField>
-                            <FormField id="email" label={t('employees.field.email')} error={errors.email} className="sm:col-span-2">
-                                <div className="relative">
-                                    <Mail className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                                    <Input
-                                        id="email"
-                                        type="email"
-                                        className="pl-9"
-                                        value={data.email}
-                                        onChange={(e) => setData('email', e.target.value)}
-                                        required
-                                    />
-                                </div>
-                            </FormField>
+                            {login && (
+                                <FormField id="email" label={t('employees.field.email')} error={errors.email} className="sm:col-span-2">
+                                    <div className="relative">
+                                        <Mail className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+                                        <Input
+                                            id="email"
+                                            type="email"
+                                            className="pl-9"
+                                            value={data.email}
+                                            onChange={(e) => setData('email', e.target.value)}
+                                            required={!member || member.email !== ''}
+                                        />
+                                    </div>
+                                </FormField>
+                            )}
                         </div>
 
                         <div className="grid gap-1.5">
@@ -591,7 +606,9 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                                             <span className="min-w-0">
                                                 <span className="block text-sm font-medium">{t(`role.${key}`)}</span>
                                                 <span className="text-muted-foreground block text-xs leading-snug">
-                                                    {t(`employees.access_hint.${key}`)}
+                                                    {!staffLogin && key !== 'admin'
+                                                        ? t('employees.access_hint.no_login')
+                                                        : t(`employees.access_hint.${key}`)}
                                                 </span>
                                             </span>
                                         </button>
@@ -601,7 +618,13 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                             {errors.access_role && <p className="text-sm text-red-600">{errors.access_role}</p>}
                         </div>
 
-                        {!member && (
+                        {!login && (
+                            <p className="text-muted-foreground bg-muted/40 rounded-lg border border-dashed p-3 text-sm">
+                                {t('employees.no_login_hint')}
+                            </p>
+                        )}
+
+                        {login && !member && (
                             <ToggleTile
                                 icon={Send}
                                 tone="sky"
@@ -611,7 +634,7 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                                 hint={t('employees.send_invite_hint')}
                             />
                         )}
-                        {(member || !data.send_invite) && (
+                        {login && (member || !data.send_invite) && (
                             <FormField
                                 id="password"
                                 label={member ? t('employees.field.new_password') : t('employees.field.password')}
@@ -961,4 +984,9 @@ function ToggleTile({
             <SwitchTrack checked={checked} />
         </button>
     );
+}
+
+/** false: only the admin signs in – people get no email / password / invitation. */
+function useStaffLogin() {
+    return usePage<SharedData>().props.staffLogin === true;
 }

@@ -22,6 +22,8 @@
         <!-- tests assert English strings; the app itself defaults to German -->
         <env name="APP_LOCALE" value="en"/>
         <!-- the test team has 12 people: a small unit with 2 + 2 in the main unit -->
+        <!-- the tests cover staff and doctor logins too; admin-only mode has its own test -->
+        <env name="DIALYSE_STAFF_LOGIN" value="true"/>
         <env name="DIALYSE_MAIN_STAFFING" value="2"/>
         <!-- 12 people cannot cover every Saturday with 2 Saturdays off each -->
         <env name="DIALYSE_SATURDAYS_OFF" value="1"/>
