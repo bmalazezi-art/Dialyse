@@ -4,6 +4,8 @@ namespace App\Services\Roster;
 
 use App\Enums\ShiftGroup;
 use App\Models\Employee;
+use App\Models\DayFlag;
+use App\Models\DayNote;
 use App\Models\Holiday;
 use App\Models\Location;
 use App\Models\OvertimePayout;
@@ -30,6 +32,10 @@ class RosterMonthView
         $holidays = Holiday::whereBetween('date', [$start->toDateString(), $end->toDateString()])->get()
             ->mapWithKeys(fn (Holiday $h) => [$h->date->toDateString() => $h->name]);
 
+        $notes = DayNote::whereBetween('date', [$start->toDateString(), $end->toDateString()])->get()
+            ->mapWithKeys(fn (DayNote $n) => [$n->date->toDateString() => $n->text]);
+        $plasma = DayFlag::plasmapheresisDays($start, $end);
+
         $days = [];
         for ($d = $start; $d <= $end; $d = $d->addDay()) {
             $days[] = [
@@ -37,6 +43,9 @@ class RosterMonthView
                 'day' => $d->day,
                 'weekday' => $d->isoWeekday(),
                 'holiday' => $holidays[$d->toDateString()] ?? null,
+                'note' => $notes[$d->toDateString()] ?? null,
+                // Plasmapherese in SLK (SLK needs a 3rd person)
+                'plasmapheresis' => isset($plasma[$d->toDateString()]),
             ];
         }
 
@@ -78,6 +87,9 @@ class RosterMonthView
             ],
             'codes' => $codes->map(fn (ShiftCode $c) => [
                 'id' => $c->id, 'code' => $c->code, 'label' => $c->label, 'color' => $c->color, 'group' => $c->group->value, 'active' => $c->active,
+                // planned times, for "came at / left at" → exact minutes
+                'starts_at' => $c->starts_at ? substr($c->starts_at, 0, 5) : null,
+                'ends_at' => $c->ends_at ? substr($c->ends_at, 0, 5) : null,
             ])->values(),
             'employees' => $employees->map(fn (Employee $e) => [
                 'id' => $e->id,
@@ -110,7 +122,7 @@ class RosterMonthView
 
         $view['employees'] = collect($view['employees'])->map(function (array $employee) use ($confidential, &$masked) {
             $employee['paid_note'] = null;
-            foreach (['actual', 'target', 'target_days', 'daily_hours', 'actual_days', 'paid', 'balance_prev', 'balance_new', 'vacation_left'] as $metric) {
+            foreach (['actual', 'target', 'target_days', 'daily_hours', 'actual_days', 'paid', 'balance_prev', 'balance_new', 'vacation_left', 'target_auto', 'balance_prev_auto', 'adjustment_note'] as $metric) {
                 $employee[$metric] = null;
             }
             $employee['entries'] = array_map(function (?array $cell) use ($confidential, &$masked) {
@@ -165,6 +177,9 @@ class RosterMonthView
                 'swapped_with' => $entry->swappedWith ? "{$entry->swappedWith->first_name} {$entry->swappedWith->last_name}" : null,
                 'changed' => $entry->changed_after_publish,
                 'locked' => $entry->locked,
+                // Schichtleitung of this shift (dot on the cell); manual = chosen by the admin
+                'lead' => $entry->is_lead,
+                'lead_manual' => $entry->lead_manual,
             ];
         }, $days);
     }
@@ -186,13 +201,17 @@ class RosterMonthView
             $dayRules = $rules->get($day['weekday'], collect());
             $dayEntries = $working->get($day['date'], collect());
 
-            $perLocation = $locations->map(function (Location $location) use ($dayRules, $dayEntries, $mainId) {
+            $perLocation = $locations->map(function (Location $location) use ($dayRules, $dayEntries, $mainId, $day) {
                 $cell = ['location' => $location->code];
                 foreach (['early', 'late'] as $group) {
                     $cell[$group] = [
                         'have' => $dayEntries->filter(fn ($e) => $e->shiftCode->group->value === $group && ($e->location_id ?? $mainId) === $location->id)->count(),
                         'need' => (int) $dayRules->where('location_id', $location->id)->first(fn ($r) => $r->shift_group->value === $group)?->required,
                     ];
+                    // Plasmapherese day: SLK needs a 3rd person
+                    if ($location->code === 'SLK' && ($day['plasmapheresis'] ?? false) && $cell[$group]['need'] > 0) {
+                        $cell[$group]['need'] = max($cell[$group]['need'], DayFlag::plasmapheresisStaff());
+                    }
                 }
 
                 return $cell;

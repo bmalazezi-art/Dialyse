@@ -16,10 +16,10 @@ class MonthlyBalance extends Model
     {
         return [
             'target_hours' => 'decimal:2',
-            'actual_hours' => 'decimal:2',
-            'paid_hours' => 'decimal:2',
-            'balance_prev' => 'decimal:2',
-            'balance_new' => 'decimal:2',
+            'actual_hours' => 'decimal:4',
+            'paid_hours' => 'decimal:4',
+            'balance_prev' => 'decimal:4',
+            'balance_new' => 'decimal:4',
             'vacation_left' => 'decimal:1',
         ];
     }

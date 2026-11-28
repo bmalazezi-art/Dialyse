@@ -1,7 +1,7 @@
 import { useTranslation } from '@/lib/i18n';
 import { type NavItem, type SharedData } from '@/types';
 import { usePage } from '@inertiajs/react';
-import { CalendarCheck, CalendarDays, History, Inbox, Sun, Tags, Users } from 'lucide-react';
+import { CalendarCheck, CalendarDays, ChartColumn, Clock, History, Inbox, Palmtree, Sun, Tags, Users } from 'lucide-react';
 
 /**
  * Sidebar entries for the signed-in user. Visibility mirrors the route middleware in routes/web.php;
@@ -20,6 +20,9 @@ export function useNavItems(): NavItem[] {
             item: { title: can['decide-requests'] ? t('nav.requests') : t('nav.my_requests'), url: '/requests', icon: Inbox, badge: openRequests },
             visible: can['decide-requests'] || can['submit-requests'],
         },
+        { item: { title: t('nav.vacation'), url: '/vacation', icon: Palmtree }, visible: can['manage-roster'] },
+        { item: { title: t('nav.statistics'), url: '/statistics', icon: ChartColumn }, visible: can['manage-roster'] },
+        { item: { title: t('nav.hours'), url: '/hours', icon: Clock }, visible: can['manage-roster'] },
         { item: { title: t('nav.employees'), url: '/employees', icon: Users }, visible: can['manage-master-data'] },
         { item: { title: t('nav.shift_codes'), url: '/shift-codes', icon: Tags }, visible: can['manage-master-data'] },
         { item: { title: t('nav.audit_log'), url: '/audit-log', icon: History }, visible: can['manage-master-data'] },

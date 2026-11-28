@@ -51,7 +51,13 @@ class RosterGridTest extends TestCase
         $this->assertSame(168.0, $result[$this->anna->id]['target']);
         $this->assertSame(134.4, $result[$this->sophie->id]['target']);
 
-        // December 2026: 23 weekdays minus Christmas Day (Fri 25th) = 22 → 176 h
+        // SOLL is a fixed 168 h per month (config dialyse.full_time_monthly_hours), also in December
+        $december = (new BalanceCalculator)->forMonth(2026, 12, collect([$this->anna]));
+        $this->assertSame(168.0, $december[$this->anna->id]['target']);
+
+        // with the fixed monthly hours switched off: working days × daily hours
+        // (December 2026: 23 weekdays minus Christmas Day (Fri 25th) = 22 → 176 h)
+        config(['dialyse.full_time_monthly_hours' => 0]);
         $december = (new BalanceCalculator)->forMonth(2026, 12, collect([$this->anna]));
         $this->assertSame(176.0, $december[$this->anna->id]['target']);
     }
@@ -80,9 +86,9 @@ class RosterGridTest extends TestCase
 
         $october = Roster::create(['year' => 2026, 'month' => 10]);
         $this->entry($october, $this->anna, '2026-10-01', 'V1');
-        // October 2026: 22 weekdays, Oct 3 is a Saturday → target 176, actual 8 → −168 + 10
+        // October 2026: fixed target 168 h, actual 8 → −160 + 10
         $november = (new BalanceCalculator)->forMonth(2026, 11, collect([$this->anna]))[$this->anna->id];
-        $this->assertSame(-158.0, $november['balance_prev']);
+        $this->assertSame(-150.0, $november['balance_prev']);
 
         // A stored (published) balance wins over the live calculation
         MonthlyBalance::create(['employee_id' => $this->anna->id, 'year' => 2026, 'month' => 10, 'balance_new' => 4.5]);

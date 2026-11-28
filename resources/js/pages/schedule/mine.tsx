@@ -4,6 +4,7 @@ import { type RequestStatus, type RequestType, StatusBadge, useDateRange } from 
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { useTranslation } from '@/lib/i18n';
+import { formatHM } from '@/lib/minutes';
 import { cn } from '@/lib/utils';
 import { Head, Link } from '@inertiajs/react';
 import {
@@ -33,6 +34,8 @@ interface Entry {
     code: string;
     label: string;
     color: string;
+    /** text colour on the chip (dark on yellow) */
+    text?: string;
     group: string;
     starts_at: string | null;
     ends_at: string | null;
@@ -66,6 +69,7 @@ interface NextShift {
     code: string;
     label: string;
     color: string;
+    text?: string;
     group: 'early' | 'late';
     starts_at: string | null;
     ends_at: string | null;
@@ -412,7 +416,8 @@ function CalendarDay({ day, selected, today, onSelect }: { day: Day; selected: b
             aria-pressed={selected}
             className={cn(
                 'relative flex min-h-14 flex-col items-center justify-between gap-1 rounded-lg border p-1 pb-1.5 text-xs transition-all sm:min-h-16',
-                (day.weekday === 7 || day.holiday) && 'bg-roster-sunday border-transparent',
+                day.holiday && 'bg-roster-holiday border-transparent',
+                day.weekday === 7 && !day.holiday && 'bg-roster-sunday border-transparent',
                 day.weekday === 6 && !day.holiday && 'bg-roster-saturday border-transparent',
                 day.weekday < 6 && !day.holiday && 'border-transparent',
                 selected ? 'border-primary ring-primary/25 bg-background shadow-sm ring-2' : 'hover:border-border',
@@ -431,11 +436,11 @@ function CalendarDay({ day, selected, today, onSelect }: { day: Day; selected: b
             {e && (
                 <span
                     className={cn(
-                        'w-full max-w-11 truncate rounded px-1 py-0.5 text-center text-[10px] font-semibold text-white sm:text-[11px]',
+                        'w-full max-w-11 truncate rounded px-1 py-0.5 text-center text-[10px] font-semibold sm:text-[11px]',
                         e.location === 'EGE' && 'ring-2 ring-sky-300',
                         !working && 'opacity-80',
                     )}
-                    style={{ background: e.color }}
+                    style={{ background: e.color, color: e.text ?? '#FFFFFF' }}
                 >
                     {e.code}
                 </span>
@@ -446,7 +451,7 @@ function CalendarDay({ day, selected, today, onSelect }: { day: Day; selected: b
 }
 
 function DayDetail({ day }: { day: Day }) {
-    const { t, locale, formatNumber } = useTranslation();
+    const { t, locale } = useTranslation();
     const label = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${day.date}T00:00:00`));
     const e = day.entry;
     const working = e && (e.group === 'early' || e.group === 'late');
@@ -488,7 +493,7 @@ function DayDetail({ day }: { day: Day }) {
                         )}
                         {e.extra_hours !== 0 && (
                             <span className="text-muted-foreground">
-                                {t('roster.tip.extra', { hours: `${e.extra_hours > 0 ? '+' : ''}${formatNumber(e.extra_hours, 2)}` })}
+                                {t('roster.tip.extra', { hours: formatHM(e.extra_hours) })}
                             </span>
                         )}
                         {e.note && <span className="text-muted-foreground w-full italic">“{e.note}”</span>}

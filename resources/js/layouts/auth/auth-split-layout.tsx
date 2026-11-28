@@ -42,7 +42,7 @@ export default function AuthSplitLayout({ children, title, description }: AuthLa
     ];
 
     return (
-        <div className="bg-background grid min-h-dvh lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+        <div className="auth-classic bg-background grid min-h-dvh lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
             {/* Brand panel */}
             <aside className="relative hidden overflow-hidden bg-gradient-to-br from-[#1E5AA8] via-[#1a4f94] to-[#123a6e] p-12 text-white lg:flex lg:flex-col">
                 {/* soft decorative circles */}

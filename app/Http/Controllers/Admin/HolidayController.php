@@ -27,6 +27,15 @@ class HolidayController extends Controller
         return back()->with('success', __('flash.saved'));
     }
 
+    /** "Bundesweite Feiertage eintragen": the nine nationwide holidays of a year (missing ones only). */
+    public function national(Request $request): RedirectResponse
+    {
+        $year = (int) $request->validate(['year' => ['required', 'integer', 'min:2000', 'max:2100']])['year'];
+        $added = \App\Support\GermanHolidays::ensure($year);
+
+        return back()->with('success', __('flash.holidays_added', ['count' => $added, 'year' => $year]));
+    }
+
     public function destroy(Holiday $holiday): RedirectResponse
     {
         $holiday->delete();

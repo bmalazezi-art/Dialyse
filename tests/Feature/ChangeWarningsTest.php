@@ -68,6 +68,7 @@ class ChangeWarningsTest extends TestCase
 
     public function test_preview_reports_rest_violation_and_is_empty_for_harmless_changes(): void
     {
+        config(['dialyse.min_rest_hours' => 11]); // rest rule on (off by default)
         $this->cell('Keller', '2026-11-12', 'V1');
         $this->cell('Koch', '2026-11-12', 'V2');
 
@@ -84,6 +85,7 @@ class ChangeWarningsTest extends TestCase
 
     public function test_swap_and_replace_previews(): void
     {
+        config(['dialyse.min_rest_hours' => 11]); // rest rule on (off by default)
         $this->cell('Keller', '2026-11-12', 'V1');
         $this->cell('Hartmann', '2026-11-12', 'S1');
         $this->cell('Becker', '2026-11-11', 'S1');

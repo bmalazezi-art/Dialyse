@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useTranslation } from '@/lib/i18n';
+import { formatHM, toMinutes } from '@/lib/minutes';
+import { useShiftColor } from '@/lib/shift-colors';
 import { cn } from '@/lib/utils';
 import { router, useForm } from '@inertiajs/react';
 import { AlertTriangle, ArrowLeftRight, LoaderCircle, Lock, Star, UserRoundSearch } from 'lucide-react';
@@ -11,7 +13,7 @@ import { type Problem, useDescribeProblem } from './checks-panel';
 import { type RosterCell, type RosterCode, type RosterDay, type RosterEmployee, type RosterLocation } from './types';
 
 const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
-const GROUP_ORDER = ['early', 'late', 'off', 'absence', 'training'] as const;
+const GROUP_ORDER = ['early', 'late', 'office', 'off', 'absence', 'training'] as const;
 
 interface Props {
     rosterId: number;
@@ -27,7 +29,8 @@ interface Props {
 
 /** Popover body for one roster cell: code, location, +/- hours, note, swap. */
 export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, locations, employees, onDone }: Props) {
-    const { t, formatNumber } = useTranslation();
+    const { t } = useTranslation();
+    const shiftColor = useShiftColor();
     // EGE is chosen with its own codes (VEG / SEG); the server derives the location from the code.
     const ege = locations.find((l) => l.code === 'EGE');
 
@@ -36,7 +39,8 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
         date: day.date,
         shift_code_id: cell?.code_id ?? (null as number | null),
         location_id: cell?.location === 'EGE' ? (ege?.id ?? null) : (null as number | null), // kept for legacy V1+EGE cells
-        extra_hours: cell?.extra_hours ? String(cell.extra_hours) : '',
+        // entered in minutes (exact), stored as hours with 6 decimals
+        extra_minutes: cell?.extra_hours ? String(Math.round(cell.extra_hours * 60)) : '',
         extra_reason: cell?.extra_reason ?? '',
         note: cell?.note ?? '',
     });
@@ -44,7 +48,7 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
     transform((d) => ({
         ...d,
         location_id: null,
-        extra_hours: d.extra_hours === '' ? 0 : Number(d.extra_hours.replace(',', '.')),
+        extra_hours: minutesToHours(d.extra_minutes),
         extra_reason: d.extra_reason || null,
         note: d.note || null,
     }));
@@ -65,7 +69,7 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
         const payload = {
             ...data,
             location_id: null,
-            extra_hours: data.extra_hours === '' ? 0 : Number(data.extra_hours.replace(',', '.')),
+            extra_hours: minutesToHours(data.extra_minutes),
             extra_reason: data.extra_reason || null,
             note: data.note || null,
         };
@@ -110,6 +114,20 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
                 )}
             </div>
 
+            {/* Schichtleitung */}
+            {cell && ['early', 'late'].includes(codes.find((c) => c.id === cell.code_id)?.group ?? '') && (
+                <LeadPanel
+                    rosterId={rosterId}
+                    employee={employee}
+                    day={day}
+                    dayIndex={dayIndex}
+                    cell={cell}
+                    codes={codes}
+                    employees={employees}
+                    onDone={onDone}
+                />
+            )}
+
             {/* Codes */}
             <div className="grid gap-1.5">
                 {GROUP_ORDER.map((group) => {
@@ -127,10 +145,10 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
                                         aria-pressed={data.shift_code_id === c.id}
                                         onClick={() => setData('shift_code_id', c.id)}
                                         className={cn(
-                                            'h-6 min-w-9 rounded px-1 text-[11px] font-semibold text-white transition',
+                                            'h-6 min-w-9 rounded px-1 text-[11px] font-semibold transition',
                                             data.shift_code_id === c.id ? 'ring-foreground ring-2 ring-offset-1' : 'opacity-80 hover:opacity-100',
                                         )}
-                                        style={{ background: c.color }}
+                                        style={shiftColor(c, day.weekday)}
                                     >
                                         {c.code}
                                     </button>
@@ -144,35 +162,15 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
 
             <InputError message={errors.location_id} />
 
-            {/* Extra hours */}
-            <div className="grid grid-cols-[90px_1fr] gap-2">
-                <div className="grid gap-1">
-                    <Label htmlFor="extra_hours" className="text-xs">
-                        {t('roster.edit.extra_hours')}
-                    </Label>
-                    <Input
-                        id="extra_hours"
-                        inputMode="decimal"
-                        placeholder="+1,25"
-                        value={data.extra_hours}
-                        onChange={(e) => setData('extra_hours', e.target.value)}
-                        className="h-8"
-                    />
-                </div>
-                <div className="grid gap-1">
-                    <Label htmlFor="extra_reason" className="text-xs">
-                        {t('roster.edit.reason')}
-                    </Label>
-                    <Input
-                        id="extra_reason"
-                        value={data.extra_reason}
-                        onChange={(e) => setData('extra_reason', e.target.value)}
-                        placeholder={t('roster.edit.reason_placeholder')}
-                        className="h-8"
-                    />
-                </div>
-                <InputError message={errors.extra_hours ?? errors.extra_reason} className="col-span-2" />
-            </div>
+            {/* Extra time in exact minutes: typed directly or from "came at / left at" */}
+            <ExtraTime
+                code={codes.find((c) => c.id === data.shift_code_id)}
+                minutes={data.extra_minutes}
+                reason={data.extra_reason}
+                onChange={(minutes, reason) => setData((d) => ({ ...d, extra_minutes: minutes, extra_reason: reason ?? d.extra_reason }))}
+                onReason={(reason) => setData('extra_reason', reason)}
+                error={(errors as Record<string, string | undefined>).extra_hours ?? errors.extra_reason}
+            />
 
             {/* Note */}
             <div className="grid gap-1">
@@ -228,7 +226,7 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
                                 return (
                                     <option key={e.id} value={e.id}>
                                         {e.name} ({code?.code}
-                                        {other.location === 'EGE' ? ' · EGE' : ''})
+                                        {other.location === 'EGE' ? ' · EG' : ''})
                                     </option>
                                 );
                             })}
@@ -239,7 +237,7 @@ export function CellEditor({ rosterId, employee, day, dayIndex, cell, codes, loc
                     </div>
                     {cell.extra_hours !== 0 && (
                         <p className="text-muted-foreground text-[11px]">
-                            {t('roster.edit.swap_keeps_hours', { hours: formatNumber(cell.extra_hours, 2) })}
+                            {t('roster.edit.swap_keeps_hours', { hours: formatHM(cell.extra_hours) })}
                         </p>
                     )}
                 </div>
@@ -411,6 +409,210 @@ function ImpactWarning({ warnings, onBack, onProceed, busy }: { warnings: Proble
                     {t('impact.proceed')}
                 </Button>
             </div>
+        </div>
+    );
+}
+
+/** Schichtleitung of this person's shift: shows who leads it and lets the admin choose. */
+function LeadPanel({
+    rosterId,
+    employee,
+    day,
+    dayIndex,
+    cell,
+    codes,
+    employees,
+    onDone,
+}: {
+    rosterId: number;
+    employee: RosterEmployee;
+    day: RosterDay;
+    dayIndex: number;
+    cell: RosterCell;
+    codes: RosterCode[];
+    employees: RosterEmployee[];
+    onDone: () => void;
+}) {
+    const { t } = useTranslation();
+    const [busy, setBusy] = useState(false);
+    const group = codes.find((c) => c.id === cell.code_id)?.group;
+    // one Schichtleitung per shift and floor: upstairs (main unit) and downstairs (EGE) separately
+    const floor = (c: RosterCell) => (c.location === 'EGE' ? 'EGE' : 'MAIN');
+    const lead = employees.find((e) => {
+        const other = e.entries[dayIndex];
+        return other?.lead && codes.find((c) => c.id === other.code_id)?.group === group && floor(other) === floor(cell);
+    });
+    const isLead = lead?.id === employee.id;
+    const leadCell = lead?.entries[dayIndex];
+
+    const toggle = () =>
+        router.post(
+            route('roster.lead', rosterId),
+            { employee_id: employee.id, date: day.date, lead: !isLead },
+            { preserveScroll: true, preserveState: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onSuccess: onDone },
+        );
+
+    return (
+        <div className="bg-muted/40 flex items-center gap-2 rounded-md border px-2 py-1.5">
+            <span
+                className={cn(
+                    'size-4 shrink-0 text-[10px]',
+                    lead ? 'lead-badge' : 'inline-flex items-center justify-center rounded-[3px] border border-dashed border-neutral-400 text-neutral-400',
+                )}
+            >
+                L
+            </span>
+            <span className="min-w-0 flex-1 text-xs">
+                {lead ? (
+                    <>
+                        <span className="font-medium">{t('roster.edit.lead_is', { name: isLead ? employee.name : lead.name })}</span>
+                        <span className="text-muted-foreground block">
+                            {leadCell?.lead_manual ? t('roster.edit.lead_manual') : t('roster.edit.lead_auto')}
+                        </span>
+                    </>
+                ) : (
+                    <span className="text-muted-foreground">{t('roster.edit.lead_none')}</span>
+                )}
+            </span>
+            {/* trainees are never shift lead */}
+            {(isLead || employee.role !== 'trainee') && (
+                <Button
+                    type="button"
+                    size="sm"
+                    variant={isLead ? 'outline' : 'secondary'}
+                    className="h-7 shrink-0 px-2 text-xs"
+                    disabled={busy}
+                    onClick={toggle}
+                >
+                    {busy && <LoaderCircle className="animate-spin" />}
+                    {isLead ? t('roster.edit.lead_remove') : t('roster.edit.lead_set')}
+                </Button>
+            )}
+        </div>
+    );
+}
+
+/** "12", "-20", "+1:15" (h:mm) → hours; empty → 0. */
+function minutesToHours(value: string): number {
+    const v = value.trim().replace('−', '-');
+    if (v === '') return 0;
+    const hm = /^([+-]?)(\d+):(\d{1,2})$/.exec(v);
+    const minutes = hm ? (hm[1] === '-' ? -1 : 1) * (Number(hm[2]) * 60 + Number(hm[3])) : Number(v.replace(',', '.'));
+    return Number.isFinite(minutes) ? minutes / 60 : 0;
+}
+
+/**
+ * Exact minutes on top of the shift (later in = minus, longer stay = plus).
+ * "Gekommen um" / "Gegangen um" compare with the shift's planned times and fill in the minutes and a reason.
+ */
+function ExtraTime({
+    code,
+    minutes,
+    reason,
+    onChange,
+    onReason,
+    error,
+}: {
+    code: RosterCode | undefined;
+    minutes: string;
+    reason: string;
+    onChange: (minutes: string, reason?: string) => void;
+    onReason: (reason: string) => void;
+    error?: string;
+}) {
+    const { t } = useTranslation();
+    const [came, setCame] = useState('');
+    const [left, setLeft] = useState('');
+    const start = toMinutes(code?.starts_at);
+    const end = toMinutes(code?.ends_at);
+    const hasTimes = start !== null && end !== null;
+
+    const fromTimes = (c: string, l: string) => {
+        const parts: string[] = [];
+        let total = 0;
+        const cm = toMinutes(c);
+        const lm = toMinutes(l);
+        if (cm !== null && start !== null && cm !== start) {
+            total += start - cm; // later in → minus
+            parts.push(cm > start ? t('extra.came_late', { time: c }) : t('extra.came_early', { time: c }));
+        }
+        if (lm !== null && end !== null && lm !== end) {
+            total += lm - end; // longer stay → plus
+            parts.push(lm > end ? t('extra.left_late', { time: l }) : t('extra.left_early', { time: l }));
+        }
+        onChange(total === 0 ? '' : String(total), parts.length ? parts.join(' · ') : undefined);
+    };
+
+    const h = minutesToHours(minutes);
+
+    return (
+        <div className="bg-muted/30 grid gap-2 rounded-md border p-2">
+            {hasTimes && (
+                <div className="grid grid-cols-2 gap-2">
+                    <label className="grid gap-1 text-xs">
+                        <span className="text-muted-foreground">
+                            {t('extra.came')} <span className="opacity-70">({code?.starts_at})</span>
+                        </span>
+                        <Input
+                            type="time"
+                            value={came}
+                            onChange={(e) => {
+                                setCame(e.target.value);
+                                fromTimes(e.target.value, left);
+                            }}
+                            className="h-8"
+                        />
+                    </label>
+                    <label className="grid gap-1 text-xs">
+                        <span className="text-muted-foreground">
+                            {t('extra.left')} <span className="opacity-70">({code?.ends_at})</span>
+                        </span>
+                        <Input
+                            type="time"
+                            value={left}
+                            onChange={(e) => {
+                                setLeft(e.target.value);
+                                fromTimes(came, e.target.value);
+                            }}
+                            className="h-8"
+                        />
+                    </label>
+                </div>
+            )}
+            <div className="grid grid-cols-[110px_1fr] gap-2">
+                <div className="grid gap-1">
+                    <Label htmlFor="extra_minutes" className="text-xs">
+                        {t('extra.minutes')}
+                    </Label>
+                    <Input
+                        id="extra_minutes"
+                        inputMode="numeric"
+                        placeholder="-20"
+                        value={minutes}
+                        onChange={(e) => onChange(e.target.value)}
+                        className="h-8"
+                    />
+                </div>
+                <div className="grid gap-1">
+                    <Label htmlFor="extra_reason" className="text-xs">
+                        {t('roster.edit.reason')}
+                    </Label>
+                    <Input
+                        id="extra_reason"
+                        value={reason}
+                        onChange={(e) => onReason(e.target.value)}
+                        placeholder={t('roster.edit.reason_placeholder')}
+                        className="h-8"
+                    />
+                </div>
+            </div>
+            {h !== 0 && (
+                <p className="text-xs">
+                    <span className={h < 0 ? 'text-balance-negative font-semibold' : 'text-balance-positive font-semibold'}>{formatHM(h)} h</span>{' '}
+                    <span className="text-muted-foreground">{t('extra.hint', { minutes: Math.round(Math.abs(h) * 60) })}</span>
+                </p>
+            )}
+            <InputError message={error} />
         </div>
     );
 }

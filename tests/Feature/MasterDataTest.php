@@ -175,8 +175,8 @@ class MasterDataTest extends TestCase
         $this->get('/shift-codes?year=2026')->assertInertia(fn (Assert $page) => $page
             ->where('year', 2026)
             ->has('holidays', 10)
-            ->has('codes', 17)
-            ->has('locations', 2)
+            ->has('codes', 19) // 17 paper codes + B (Büro) + SLK
+            ->has('locations', 3) // Station, EGE, SLK
             ->where('locations.1.rules.late', [2, 0, 2, 0, 2, 0, 0]));
 
         $holiday = Holiday::where('name', 'All Saints')->first();

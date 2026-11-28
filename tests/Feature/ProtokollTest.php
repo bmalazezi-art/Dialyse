@@ -94,9 +94,10 @@ class ProtokollTest extends TestCase
         $this->actingAs($this->admin)->post("/requests/{$request->id}/approve", ['comment' => 'OK']);
 
         $this->actingAs($this->admin)->get('/audit-log?employee='.$this->anna->id)->assertInertia(fn (Assert $page) => $page
-            ->where('logs.total', 2)
+            // Mon 16 – Tue 17: two vacation days + free weekend before (14, 15) + early shift on Fri 13
+            ->where('logs.total', 5)
             ->where('logs.data.0.reason', 'request_vacation')
-            ->where('logs.data.0.new_code', 'U'));
+            ->where('logs.data.4.reason', 'request_vacation'));
 
         $this->actingAs($this->admin)->get('/audit-log?area=requests')->assertInertia(fn (Assert $page) => $page
             ->where('logs.data.0.reason', 'request_approved')

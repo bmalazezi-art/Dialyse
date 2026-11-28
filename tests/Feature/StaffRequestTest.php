@@ -109,17 +109,17 @@ class StaffRequestTest extends TestCase
         $roster = Roster::create(['year' => 2026, 'month' => 12]);
 
         // "Anna: early on the 9th" and "Daniel: off 11.–12."
-        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_id' => $this->anna->id, 'option' => 'early', 'start_date' => '2026-12-09'])
+        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_ids' => [$this->anna->id], 'option' => 'early', 'start_date' => '2026-12-09'])
             ->assertSessionHasNoErrors();
-        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_id' => $this->daniel->id, 'option' => 'off', 'start_date' => '2026-12-11', 'end_date' => '2026-12-12'])
+        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_ids' => [$this->daniel->id], 'option' => 'off', 'start_date' => '2026-12-11', 'end_date' => '2026-12-12'])
             ->assertSessionHasNoErrors();
         // outside the month is refused, staff cannot use the admin route
-        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_id' => $this->anna->id, 'option' => 'off', 'start_date' => '2027-01-02'])
+        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_ids' => [$this->anna->id], 'option' => 'off', 'start_date' => '2027-01-02'])
             ->assertSessionHasErrors('start_date');
         // no shifts on Sundays
-        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_id' => $this->anna->id, 'option' => 'early', 'start_date' => '2026-12-20'])
+        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_ids' => [$this->anna->id], 'option' => 'early', 'start_date' => '2026-12-20'])
             ->assertSessionHasErrors('start_date');
-        $this->actingAs($this->annaUser)->post(route('roster.wishes.store', $roster), ['employee_id' => $this->anna->id, 'option' => 'off', 'start_date' => '2026-12-02'])
+        $this->actingAs($this->annaUser)->post(route('roster.wishes.store', $roster), ['employee_ids' => [$this->anna->id], 'option' => 'off', 'start_date' => '2026-12-02'])
             ->assertForbidden();
 
         $ids = StaffRequest::where('status', 'open')->pluck('id')->all();
@@ -135,7 +135,7 @@ class StaffRequestTest extends TestCase
         $this->assertSame(['F', 'F'], $off->pluck('shiftCode.code')->all());
 
         // a wish entered by mistake can be removed while open
-        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_id' => $this->anna->id, 'option' => 'late', 'start_date' => '2026-12-15']);
+        $this->actingAs($this->admin)->post(route('roster.wishes.store', $roster), ['employee_ids' => [$this->anna->id], 'option' => 'late', 'start_date' => '2026-12-15']);
         $wrong = StaffRequest::where('status', 'open')->first();
         $this->actingAs($this->admin)->delete(route('roster.wishes.destroy', [$roster, $wrong]))->assertRedirect();
         $this->assertNull($wrong->fresh());
@@ -172,7 +172,8 @@ class StaffRequestTest extends TestCase
 
         $codes = RosterEntry::with('shiftCode')->where('employee_id', $this->anna->id)->orderBy('date')->get()
             ->mapWithKeys(fn ($e) => [$e->date->day => $e->shiftCode->code.($e->locked ? '*' : '')])->all();
-        $this->assertSame([21 => 'U*', 22 => 'U*', 23 => 'U*', 24 => 'U*', 25 => 'F*', 26 => 'F*', 27 => 'F*'], $codes);
+        // vacation from Monday: the Friday before is an early shift, the weekend before is free (all locked)
+        $this->assertSame([18 => 'V1*', 19 => 'F*', 20 => 'F*', 21 => 'U*', 22 => 'U*', 23 => 'U*', 24 => 'U*', 25 => 'F*', 26 => 'F*', 27 => 'F*'], $codes);
         $this->assertTrue(AuditLog::where('action', 'StaffRequest.approved')->exists());
     }
 

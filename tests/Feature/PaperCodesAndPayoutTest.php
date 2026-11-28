@@ -48,7 +48,7 @@ class PaperCodesAndPayoutTest extends TestCase
     public function test_paper_codes_exist(): void
     {
         $this->assertEqualsCanonicalizing(
-            ['V1', 'V2', 'V3', 'VEG', 'S1', 'S2', 'S3', 'SEG', 'F', 'FA', 'U', 'A', 'K', 'M', 'UA', 'FB', 'Sch'],
+            ['V1', 'V2', 'V3', 'VEG', 'S1', 'S2', 'S3', 'SEG', 'SLK', 'B', 'F', 'FA', 'U', 'A', 'K', 'M', 'UA', 'FB', 'Sch'],
             ShiftCode::pluck('code')->all(),
         );
         $this->assertSame('EGE', ShiftCode::where('code', 'VEG')->first()->location->code);

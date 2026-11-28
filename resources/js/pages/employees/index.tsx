@@ -1,4 +1,4 @@
-import { FormField } from '@/components/form-field';
+import { FormField, NativeSelect } from '@/components/form-field';
 import { InitialsAvatar } from '@/components/initials-avatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -11,13 +11,19 @@ import { cn } from '@/lib/utils';
 import { type SharedData } from '@/types';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
+    Briefcase,
     Building2,
     CalendarDays,
+    CalendarOff,
+    UserCheck,
     Droplets,
     Eye,
     EyeOff,
+    FileText,
     Gauge,
     GraduationCap,
+    HeartHandshake,
+    Hospital,
     KeyRound,
     Mail,
     MailCheck,
@@ -48,14 +54,24 @@ interface Member {
     account_status: 'active' | 'invited' | 'password';
     invited_at: string | null;
     in_roster: boolean;
+    employee_id: number | null;
     role: EmployeeRole | null;
     employment_pct: number | null;
     vacation_days_per_year: number | null;
     opening_balance: number | null;
     is_core: boolean;
+    can_lead: boolean;
     can_work_ege: boolean;
     ege_only: boolean;
     can_do_pd: boolean;
+    can_work_slk: boolean;
+    slk_only: boolean;
+    /** fixed days off every week, ISO weekdays (1 = Monday) */
+    free_weekdays: number[];
+    /** fixed office days every week (B), ISO weekdays */
+    office_weekdays: number[];
+    /** "Arbeitet zusammen mit" (employee id), e.g. a couple */
+    work_with_id: number | null;
     active: boolean;
 }
 
@@ -77,9 +93,15 @@ type MemberForm = {
     vacation_days_per_year: number | string;
     opening_balance: number | string;
     is_core: boolean;
+    can_lead: boolean;
     can_work_ege: boolean;
     ege_only: boolean;
     can_do_pd: boolean;
+    can_work_slk: boolean;
+    slk_only: boolean;
+    free_weekdays: number[];
+    office_weekdays: number[];
+    work_with_id: string;
     active: boolean;
 };
 
@@ -96,11 +118,19 @@ const emptyForm: MemberForm = {
     vacation_days_per_year: 30,
     opening_balance: 0,
     is_core: false,
+    can_lead: false,
     can_work_ege: false,
     ege_only: false,
     can_do_pd: false,
+    can_work_slk: false,
+    slk_only: false,
+    free_weekdays: [],
+    office_weekdays: [],
+    work_with_id: '',
     active: true,
 };
+
+const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
 const accessTone: Record<AccessRole, string> = {
     admin: 'bg-primary/10 text-primary',
@@ -128,6 +158,10 @@ export default function EmployeesIndex({ members, fullTimeWeeklyHours }: Props) 
     const [editing, setEditing] = useState<Member | 'new' | null>(null);
 
     const team = members.filter((m) => m.in_roster && m.active);
+    const partnerName = (m: Member) => {
+        const p = m.work_with_id ? members.find((x) => x.employee_id === m.work_with_id) : null;
+        return p ? `${p.first_name} ${p.last_name}` : null;
+    };
     const fte = team.reduce((sum, m) => sum + (m.employment_pct ?? 0) / 100, 0);
     const invited = members.filter((m) => m.account_status === 'invited').length;
     const staffLogin = useStaffLogin();
@@ -249,7 +283,7 @@ export default function EmployeesIndex({ members, fullTimeWeeklyHours }: Props) 
                                         <Balance value={m.opening_balance} />
                                     </td>
                                     <td className="px-4 py-3">
-                                        <Badges member={m} />
+                                        <Badges member={m} partner={partnerName(m)} />
                                     </td>
                                     <td className="px-2 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                                         <RowMenu member={m} onEdit={() => setEditing(m)} onInvite={() => invite(m)} />
@@ -276,7 +310,7 @@ export default function EmployeesIndex({ members, fullTimeWeeklyHours }: Props) 
                                     {m.employment_pct !== null && (
                                         <Employment pct={m.employment_pct} hours={(fullTimeWeeklyHours * m.employment_pct) / 100} />
                                     )}
-                                    <Badges member={m} />
+                                    <Badges member={m} partner={partnerName(m)} />
                                 </div>
                             )}
                         </li>
@@ -289,6 +323,7 @@ export default function EmployeesIndex({ members, fullTimeWeeklyHours }: Props) 
                 <MemberDialog
                     key={editing === 'new' ? 'new' : editing.id}
                     member={editing === 'new' ? null : editing}
+                    colleagues={team}
                     fullTimeWeeklyHours={fullTimeWeeklyHours}
                     onClose={() => setEditing(null)}
                 />
@@ -390,7 +425,7 @@ function Balance({ value }: { value: number | null }) {
     );
 }
 
-function Badges({ member: m }: { member: Member }) {
+function Badges({ member: m, partner }: { member: Member; partner?: string | null }) {
     const { t } = useTranslation();
     return (
         <div className="flex flex-wrap gap-1">
@@ -406,12 +441,40 @@ function Badges({ member: m }: { member: Member }) {
             )}
             {m.can_work_ege && (
                 <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300">
-                    {m.ege_only ? t('employees.badge.ege_only') : 'EGE'}
+                    {m.ege_only ? t('employees.badge.ege_only') : 'EG'}
+                </span>
+            )}
+            {m.can_lead && (
+                <span
+                    className="rounded bg-neutral-900 px-1.5 py-0.5 text-xs font-medium text-white dark:bg-white dark:text-neutral-900"
+                    title={t('employees.field.can_lead')}
+                >
+                    {t('employees.badge.lead')}
+                </span>
+            )}
+            {(m.slk_only || m.can_work_slk) && (
+                <span className="rounded bg-[#155E75]/15 px-1.5 py-0.5 text-xs font-medium text-[#155E75] dark:text-cyan-300">
+                    {m.slk_only ? t('employees.badge.slk_only') : t('employees.badge.slk')}
                 </span>
             )}
             {m.can_do_pd && (
                 <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-800 dark:bg-violet-950 dark:text-violet-300">
                     PD
+                </span>
+            )}
+            {partner && (
+                <span className="rounded bg-pink-100 px-1.5 py-0.5 text-xs font-medium text-pink-800 dark:bg-pink-950 dark:text-pink-300">
+                    {t('employees.badge.work_with', { name: partner })}
+                </span>
+            )}
+            {(m.office_weekdays?.length ?? 0) > 0 && (
+                <span className="rounded bg-[#854D0E]/15 px-1.5 py-0.5 text-xs font-medium text-[#854D0E] dark:text-amber-300">
+                    {t('employees.badge.office', { days: m.office_weekdays.map((d) => t(`weekday.${WEEKDAYS[d - 1]}`)).join(', ') })}
+                </span>
+            )}
+            {(m.free_weekdays?.length ?? 0) > 0 && (
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                    {t('employees.badge.free', { days: m.free_weekdays.map((d) => t(`weekday.${WEEKDAYS[d - 1]}`)).join(', ') })}
                 </span>
             )}
             {m.access_role !== 'staff' && (
@@ -436,6 +499,13 @@ function RowMenu({ member, onEdit, onInvite }: { member: Member; onEdit: () => v
                 <DropdownMenuItem onSelect={onEdit}>
                     <Pencil /> {t('common.edit')}
                 </DropdownMenuItem>
+                {member.employee_id && (
+                    <DropdownMenuItem asChild>
+                        <a href={route('statements.show', { month: new Date().toISOString().slice(0, 7), employee_id: member.employee_id })} download>
+                            <FileText /> {t('statement.menu_one')}
+                        </a>
+                    </DropdownMenuItem>
+                )}
                 {login && (
                     <DropdownMenuItem onSelect={onInvite}>
                         <Mail /> {member.account_status === 'active' ? t('employees.send_reset') : t('employees.send_invite')}
@@ -454,7 +524,17 @@ const ACCESS: { key: AccessRole; icon: typeof Users }[] = [
     { key: 'doctor', icon: Stethoscope },
 ];
 
-function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member | null; fullTimeWeeklyHours: number; onClose: () => void }) {
+function MemberDialog({
+    member,
+    colleagues,
+    fullTimeWeeklyHours,
+    onClose,
+}: {
+    member: Member | null;
+    colleagues: Member[];
+    fullTimeWeeklyHours: number;
+    onClose: () => void;
+}) {
     const { t, formatNumber } = useTranslation();
     const [showPassword, setShowPassword] = useState(false);
     const staffLogin = useStaffLogin();
@@ -472,9 +552,15 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                   vacation_days_per_year: member.vacation_days_per_year ?? 30,
                   opening_balance: member.opening_balance ?? 0,
                   is_core: member.is_core,
+                  can_lead: member.can_lead,
                   can_work_ege: member.can_work_ege,
                   ege_only: member.ege_only,
                   can_do_pd: member.can_do_pd,
+                  can_work_slk: member.can_work_slk,
+                  slk_only: member.slk_only,
+                  free_weekdays: member.free_weekdays ?? [],
+                  office_weekdays: member.office_weekdays ?? [],
+                  work_with_id: member.work_with_id ? String(member.work_with_id) : '',
                   active: member.active,
               }
             : emptyForm,
@@ -815,6 +901,16 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                                         label={t('employees.field.core')}
                                         hint={t('employees.core_hint')}
                                     />
+                                    {data.role === 'nurse' && (
+                                        <ToggleTile
+                                            icon={UserCheck}
+                                            tone="amber"
+                                            checked={data.can_lead}
+                                            onChange={(v) => setData('can_lead', v)}
+                                            label={t('employees.field.can_lead')}
+                                            hint={t('employees.can_lead_hint')}
+                                        />
+                                    )}
                                     <ToggleTile
                                         icon={Building2}
                                         tone="sky"
@@ -845,6 +941,92 @@ function MemberDialog({ member, fullTimeWeeklyHours, onClose }: { member: Member
                                             />
                                         </div>
                                     )}
+                                    {data.role === 'nurse' && (
+                                        <ToggleTile
+                                            icon={Hospital}
+                                            tone="sky"
+                                            checked={data.can_work_slk || data.slk_only}
+                                            onChange={(v) => setData((d) => ({ ...d, can_work_slk: v, slk_only: v && d.slk_only }))}
+                                            label={t('employees.field.slk')}
+                                            hint={t('employees.slk_hint')}
+                                        />
+                                    )}
+                                    {data.role === 'nurse' && (data.can_work_slk || data.slk_only) && (
+                                        <div className="grid gap-2 border-l-2 border-cyan-200 pl-3 dark:border-cyan-900">
+                                            <ToggleTile
+                                                icon={MapPin}
+                                                tone="sky"
+                                                checked={data.slk_only}
+                                                onChange={(v) =>
+                                                    setData((d) => ({ ...d, slk_only: v, can_work_slk: true, ege_only: v ? false : d.ege_only }))
+                                                }
+                                                label={t('employees.field.slk_only')}
+                                                hint={t('employees.slk_only_hint')}
+                                            />
+                                        </div>
+                                    )}
+                                    <WeekdayPicker
+                                        icon={CalendarOff}
+                                        tone="amber"
+                                        label={t('employees.field.free_weekdays')}
+                                        hint={t('employees.free_weekdays_hint')}
+                                        value={data.free_weekdays}
+                                        onChange={(days) =>
+                                            setData((d) => ({
+                                                ...d,
+                                                free_weekdays: days,
+                                                office_weekdays: d.office_weekdays.filter((x) => !days.includes(x)),
+                                            }))
+                                        }
+                                    />
+                                    {data.role === 'nurse' && (
+                                        <WeekdayPicker
+                                            icon={Briefcase}
+                                            tone="office"
+                                            label={t('employees.field.office_weekdays')}
+                                            hint={t('employees.office_weekdays_hint')}
+                                            value={data.office_weekdays}
+                                            onChange={(days) =>
+                                                setData((d) => ({
+                                                    ...d,
+                                                    office_weekdays: days,
+                                                    free_weekdays: d.free_weekdays.filter((x) => !days.includes(x)),
+                                                }))
+                                            }
+                                        />
+                                    )}
+                                    <div className="bg-muted/30 grid gap-2 rounded-lg border p-3">
+                                        <label htmlFor="work_with_id" className="flex items-center gap-3">
+                                            <span
+                                                className={cn(
+                                                    'flex size-8 shrink-0 items-center justify-center rounded-md',
+                                                    data.work_with_id
+                                                        ? 'bg-pink-100 text-pink-700 dark:bg-pink-950 dark:text-pink-300'
+                                                        : 'bg-muted text-muted-foreground',
+                                                )}
+                                            >
+                                                <HeartHandshake className="size-4" />
+                                            </span>
+                                            <span className="min-w-0">
+                                                <span className="block text-sm font-medium">{t('employees.field.work_with')}</span>
+                                                <span className="text-muted-foreground block text-xs">{t('employees.work_with_hint')}</span>
+                                            </span>
+                                        </label>
+                                        <NativeSelect
+                                            id="work_with_id"
+                                            value={data.work_with_id}
+                                            onChange={(e) => setData('work_with_id', e.target.value)}
+                                        >
+                                            <option value="">{t('employees.work_with_none')}</option>
+                                            {colleagues
+                                                .filter((c) => c.employee_id && c.employee_id !== member?.employee_id)
+                                                .map((c) => (
+                                                    <option key={c.employee_id!} value={c.employee_id!}>
+                                                        {c.first_name} {c.last_name}
+                                                    </option>
+                                                ))}
+                                        </NativeSelect>
+                                    </div>
                                     <ToggleTile
                                         icon={Power}
                                         tone="emerald"
@@ -989,4 +1171,67 @@ function ToggleTile({
 /** false: only the admin signs in – people get no email / password / invitation. */
 function useStaffLogin() {
     return usePage<SharedData>().props.staffLogin === true;
+}
+
+/** Weekday toggles Mo–So (fixed days off, fixed office days). */
+function WeekdayPicker({
+    icon: Icon,
+    tone,
+    label,
+    hint,
+    value,
+    onChange,
+}: {
+    icon: typeof Users;
+    tone: 'amber' | 'office';
+    label: string;
+    hint: string;
+    value: number[];
+    onChange: (days: number[]) => void;
+}) {
+    const { t } = useTranslation();
+    const active = tone === 'amber' ? 'border-amber-500 bg-amber-500 text-white' : 'border-[#854D0E] bg-[#854D0E] text-white';
+    return (
+        <div className="bg-muted/30 grid gap-2 rounded-lg border p-3">
+            <div className="flex items-center gap-3">
+                <span
+                    className={cn(
+                        'flex size-8 shrink-0 items-center justify-center rounded-md',
+                        value.length > 0
+                            ? tone === 'amber'
+                                ? TONES.amber
+                                : 'bg-[#854D0E]/15 text-[#854D0E] dark:text-amber-300'
+                            : 'bg-muted text-muted-foreground',
+                    )}
+                >
+                    <Icon className="size-4" />
+                </span>
+                <span className="min-w-0">
+                    <span className="block text-sm font-medium">{label}</span>
+                    <span className="text-muted-foreground block text-xs">{hint}</span>
+                </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
+                {WEEKDAYS.map((key, index) => {
+                    const day = index + 1;
+                    const on = value.includes(day);
+                    return (
+                        <button
+                            key={key}
+                            type="button"
+                            role="checkbox"
+                            aria-checked={on}
+                            onClick={() => onChange(on ? value.filter((d) => d !== day) : [...value, day].sort((a, b) => a - b))}
+                            className={cn(
+                                'min-w-11 rounded-md border px-2.5 py-1.5 text-sm font-medium',
+                                on ? active : 'bg-background hover:bg-muted',
+                            )}
+                        >
+                            {t(`weekday.${key}`)}
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
+    );
 }

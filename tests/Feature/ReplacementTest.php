@@ -48,6 +48,7 @@ class ReplacementTest extends TestCase
 
     public function test_candidates_respect_availability_rest_and_ege(): void
     {
+        config(['dialyse.min_rest_hours' => 11]); // rest rule on (off by default)
         // Thursday 12 Nov: Anna (core) has the only early EGE shift
         $this->cell('Keller', '2026-11-12', 'VEG');
         $this->cell('Wagner', '2026-11-12', 'V1');   // already working (not core)

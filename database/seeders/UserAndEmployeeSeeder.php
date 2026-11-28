@@ -55,6 +55,7 @@ class UserAndEmployeeSeeder extends Seeder
                 'role' => $role,
                 'employment_pct' => $pct,
                 'is_core' => $core,
+                'can_lead' => $core && $role === 'nurse', // Schichtleitung: core nurses
                 'can_work_ege' => $ege,
                 'can_do_pd' => $ege, // test team: every EGE nurse is also PD-qualified
                 'vacation_days_per_year' => round(30 * $pct / 100, 1),

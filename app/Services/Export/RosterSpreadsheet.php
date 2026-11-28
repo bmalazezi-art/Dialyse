@@ -65,10 +65,12 @@ class RosterSpreadsheet
                     continue;
                 }
                 $code = $codes[$cell['code_id']];
-                $sheet->setCellValue($coord, $code['code']);
+                $sheet->setCellValue($coord, ($cell['lead'] ?? false) ? '●'.$code['code'] : $code['code']);
                 $style = $sheet->getStyle($coord);
-                $style->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(ltrim($code['color'], '#'));
-                $style->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+                // weekday colours (Mo/Mi/Fr blue/red, Di/Do/Sa green/yellow)
+                $clr = \App\Support\ShiftColors::for($code['code'], $code['group'], $code['color'], $days[$i]['weekday']);
+                $style->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(ltrim($clr['background'], '#'));
+                $style->getFont()->setBold(true)->getColor()->setRGB(ltrim($clr['text'], '#'));
                 if ($cell['location'] === 'EGE') {
                     $style->getBorders()->getOutline()->setBorderStyle(Border::BORDER_THICK)->getColor()->setRGB('38BDF8');
                 }
@@ -76,7 +78,7 @@ class RosterSpreadsheet
                 $notes = array_filter([
                     $cell['location'] === 'EGE' ? 'EGE' : null,
                     $cell['swapped_with'] ? __('roster.tip.swapped', ['name' => $cell['swapped_with']]) : null,
-                    $cell['extra_hours'] != 0 ? __('roster.tip.extra', ['hours' => sprintf('%+.2f', $cell['extra_hours'])]).($cell['extra_reason'] ? " – {$cell['extra_reason']}" : '') : null,
+                    $cell['extra_hours'] != 0 ? __('roster.tip.extra', ['hours' => \App\Support\Minutes::hm((float) $cell['extra_hours'])]).($cell['extra_reason'] ? " – {$cell['extra_reason']}" : '') : null,
                     $cell['note'],
                 ]);
                 if ($notes) {
@@ -139,7 +141,7 @@ class RosterSpreadsheet
 
     private function tint(Worksheet $sheet, string $coord, array $day): void
     {
-        $color = $day['holiday'] || $day['weekday'] === 7 ? 'EFEFEF' : ($day['weekday'] === 6 ? 'F2F7FD' : null);
+        $color = $day['holiday'] ? 'E9DDFF' : ($day['weekday'] === 7 ? 'EFEFEF' : ($day['weekday'] === 6 ? 'F2F7FD' : null));
         if ($color) {
             $sheet->getStyle($coord)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($color);
         }
@@ -159,6 +161,7 @@ class RosterSpreadsheet
             $sheet->getStyle("A{$row}")->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
         }
         $sheet->setCellValue('A'.(count($codes) + 3), __('roster.legend_ege'));
+        $sheet->setCellValue('A'.(count($codes) + 4), '● = '.__('roster.legend_lead'));
         $sheet->getColumnDimension('B')->setWidth(28);
         $sheet->getColumnDimension('C')->setWidth(16);
     }

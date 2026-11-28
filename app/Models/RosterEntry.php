@@ -11,15 +11,17 @@ class RosterEntry extends Model
     protected $fillable = [
         'roster_id', 'employee_id', 'date', 'shift_code_id', 'location_id',
         'extra_hours', 'extra_reason', 'note', 'swapped_with_employee_id',
-        'locked', 'changed_after_publish', 'updated_by',
+        'locked', 'is_lead', 'lead_manual', 'changed_after_publish', 'updated_by',
     ];
 
     protected function casts(): array
     {
         return [
             'date' => DateOnly::class,
-            'extra_hours' => 'decimal:2',
+            'extra_hours' => 'decimal:6', // exact minutes (20 min = 0.333333 h)
             'locked' => 'boolean',
+            'is_lead' => 'boolean',
+            'lead_manual' => 'boolean',
             'changed_after_publish' => 'boolean',
         ];
     }

@@ -13,13 +13,14 @@ use Illuminate\Database\Seeder;
  * VEG / SEG = early / late in EGE (ground floor). Paid hours per shift (8.0) still to be confirmed.
  *
  * Legend of the paper form: U = Urlaub, A = Arbeitsbefreiung, K = Krankheit, M = Mutterschutz,
- * UA = unbezahlte Abwesenheit, FA = Freizeitausgleich, Sch = Berufsschule.
+ * UA = unbezahlte Abwesenheit, FA = Freizeitausgleich, Sch = Berufsschule. B = Büro (office day, counts as work, not ward staffing).
  */
 class ShiftCodeSeeder extends Seeder
 {
     public function run(): void
     {
         $ege = Location::where('code', 'EGE')->value('id');
+        $slk = Location::where('code', 'SLK')->value('id');
 
         // code, label, colour, group, start, end, hours, counts as work, vacation, confidential, location
         $codes = [
@@ -31,6 +32,8 @@ class ShiftCodeSeeder extends Seeder
             ['S2', 'Spät – Saal 2', '#C66D27', 'late', '11:00', '19:20', 8, true, false, false, null],
             ['S3', 'Spät – Saal 3', '#A85A1E', 'late', '11:00', '19:20', 8, true, false, false, null],
             ['SEG', 'Spät – EG', '#B45309', 'late', '11:00', '19:20', 8, true, false, false, $ege],
+            ['SLK', 'Früh – SLK', '#155E75', 'early', '06:00', '14:20', 8, true, false, false, $slk],
+            ['B', 'Büro', '#854D0E', 'office', '08:00', '16:15', 8, true, false, false, null],
             ['F', 'Frei', '#9CA3AF', 'off', null, null, 0, false, false, false, null],
             ['FA', 'Freizeitausgleich', '#65A30D', 'off', null, null, 0, false, false, false, null],
             ['U', 'Urlaub', '#55A77A', 'absence', null, null, 0, true, true, false, null],

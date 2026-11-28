@@ -9,6 +9,7 @@ use App\Enums\ShiftGroup;
 use App\Http\Requests\UpdateRosterCellRequest;
 use App\Models\AuditLog;
 use App\Models\Employee;
+use App\Models\HourPlan;
 use App\Models\Location;
 use App\Models\MonthlyBalance;
 use App\Models\OvertimePayout;
@@ -21,6 +22,9 @@ use App\Services\Requests\RequestService;
 use App\Services\Roster\BalanceCalculator;
 use App\Services\Roster\RosterEditor;
 use App\Services\Roster\RosterMonthView;
+use App\Services\Roster\ShiftLeads;
+use App\Services\Roster\UndoLastChange;
+use App\Models\RosterEntry;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -50,12 +54,57 @@ class RosterController extends Controller
         return Inertia::render('roster/index', [
             ...$data,
             'canManage' => $canManage,
+            'shareLink' => $canManage ? optional(\App\Models\RosterShareLink::latest('id')->first(), fn ($l) => route('roster.shared', $l->token)) : null,
             // rule check of the current roster (admin only)
             'problems' => $roster ? $checker->check($roster) : [],
             'locations' => Location::orderBy('id')->get(['id', 'code', 'name']),
             // open wishes of this month, shown (and approved) before generating
             'openWishes' => $canManage ? $this->openWishes($month) : [],
+            // "Stunden abbauen" plans that cover this month (admin only)
+            'hourPlans' => $canManage ? $this->hourPlans($month) : [],
+            // "Stunden-Warnung": balances above this are shown in a banner (admin only)
+            'balanceWarnHours' => (float) config('dialyse.balance_warning_hours', 20),
+            // rest between shifts (0 = rule off)
+            'minRestHours' => (float) config('dialyse.min_rest_hours', 0),
+            // "Rückgängig": what the undo button would undo (admin only)
+            'undo' => $canManage && $roster ? $this->undoInfo($roster) : null,
         ]);
+    }
+
+    /** @return array{count: int, descriptions: list<string>, at: string}|null */
+    private function undoInfo(Roster $roster): ?array
+    {
+        $step = app(UndoLastChange::class)->lastStep($roster);
+
+        return $step->isEmpty() ? null : [
+            'count' => $step->count(),
+            'descriptions' => $step->pluck('description')->filter()->values()->all(),
+            'at' => $step->last()->created_at->toIso8601String(),
+        ];
+    }
+
+    public function undo(Request $request, Roster $roster, UndoLastChange $undo): RedirectResponse
+    {
+        $step = $undo->undo($roster, $request->user());
+
+        return back()->with('success', $step->isEmpty() ? __('flash.nothing_to_undo') : __('flash.undone', ['count' => $step->count()]));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function hourPlans(CarbonImmutable $month): array
+    {
+        return HourPlan::with('employee')->covering($month->year, $month->month)->orderBy('id')->get()
+            ->map(fn (HourPlan $p) => [
+                'id' => $p->id,
+                'employee' => $p->employee->first_name.' '.$p->employee->last_name,
+                'mode' => $p->mode,
+                'hours' => (float) $p->hours,
+                'months' => $p->months,
+                'month_number' => $p->monthNumber($month->year, $month->month),
+                'start' => $p->start()->format('Y-m'),
+                'end' => $p->end()->format('Y-m'),
+                'note' => $p->note,
+            ])->values()->all();
     }
 
     /** @return Builder<StaffRequest> */
@@ -80,7 +129,7 @@ class RosterController extends Controller
                 'end_date' => $r->end_date->toDateString(),
                 'code' => $r->shiftCode?->code,
                 // "early" / "late" / "ege_early" / "ege_late" for wishes entered as a shift (the room is not fixed)
-                'option' => array_search($r->shiftCode?->code, RosterWishController::OPTIONS, true) ?: null,
+                'option' => $r->shiftCode ? (array_search($r->shiftCode->code, RosterWishController::OPTIONS, true) ?: null) : null,
                 'message' => $r->message,
             ])->values()->all();
     }
@@ -92,6 +141,7 @@ class RosterController extends Controller
         $month = CarbonImmutable::createFromFormat('!Y-m', $validated['month']);
 
         $roster = Roster::firstOrCreate(['year' => $month->year, 'month' => $month->month], ['status' => RosterStatus::Draft]);
+        \App\Support\GermanHolidays::ensure($month->year); // nationwide holidays of that year
 
         if ($roster->wasRecentlyCreated) {
             AuditLog::create([
@@ -124,6 +174,8 @@ class RosterController extends Controller
             $request->safe()->only(['shift_code_id', 'location_id', 'extra_hours', 'extra_reason', 'note']) + ['shift_code_id' => null],
             $request->user(),
         );
+        // keep exactly one Schichtleitung per shift that day
+        app(ShiftLeads::class)->assign($roster, CarbonImmutable::parse($request->validated('date')));
     }
 
     public function swap(Request $request, Roster $roster, RosterEditor $editor): RedirectResponse
@@ -145,6 +197,40 @@ class RosterController extends Controller
         abort_unless($date->year === $roster->year && $date->month === $roster->month, 422);
 
         $editor->swap($roster, $date, Employee::findOrFail($validated['employee_id']), Employee::findOrFail($validated['swap_with_employee_id']), $request->user());
+        app(ShiftLeads::class)->assign($roster, $date);
+    }
+
+    /** Schichtleitung chosen by the admin (or removed again – then the program picks someone else). */
+    public function setLead(Request $request, Roster $roster, ShiftLeads $leads): RedirectResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', Rule::exists('employees', 'id')],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'lead' => ['required', 'boolean'],
+        ]);
+        $entry = RosterEntry::with(['shiftCode', 'employee'])->where('roster_id', $roster->id)
+            ->where('employee_id', $validated['employee_id'])->whereDate('date', $validated['date'])->first();
+        abort_unless($entry && in_array($entry->shiftCode->group, [ShiftGroup::Early, ShiftGroup::Late], true), 422);
+        if ($validated['lead'] && $entry->employee->role === \App\Enums\EmployeeRole::Trainee) {
+            return back()->withErrors(['lead' => __('errors.trainee_cannot_lead')]);
+        }
+
+        $leads->setManual($roster, $entry, (bool) $validated['lead']);
+
+        AuditLog::create([
+            'user_id' => $request->user()->id,
+            'action' => 'RosterEntry.lead',
+            'auditable_type' => $entry->getMorphClass(),
+            'auditable_id' => $entry->id,
+            'employee_id' => $entry->employee_id,
+            'subject_date' => $validated['date'],
+            'reason' => $validated['lead'] ? 'lead_set' : 'lead_removed',
+            'reason_params' => ['group' => $entry->shiftCode->group->value],
+            'description' => sprintf('%s %s %s as shift lead (%s %s)', $entry->employee->first_name, $entry->employee->last_name,
+                $validated['lead'] ? 'set' : 'removed', $validated['date'], $entry->shiftCode->group->value),
+        ]);
+
+        return back();
     }
 
     /** Automatic planning of a draft roster. */
@@ -166,7 +252,7 @@ class RosterController extends Controller
         $this->openWishQuery($month)->whereIn('id', $validated['approve'] ?? [])->get()
             ->each(fn (StaffRequest $wish) => $requests->approve($wish, $request->user(), null));
 
-        $result = $planner->generate($roster, $mode);
+        $result = $planner->generate($roster, $mode); // also assigns the Schichtleitung
 
         AuditLog::create([
             'user_id' => $request->user()->id,
@@ -199,6 +285,53 @@ class RosterController extends Controller
         return response()->json($finder->candidates($roster, Employee::findOrFail($validated['employee_id']), $date));
     }
 
+    /** "Einspringer finden": who could fill an open place in an understaffed shift. */
+    public function standIns(Request $request, Roster $roster, ReplacementFinder $finder): JsonResponse
+    {
+        $validated = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d'],
+            'group' => ['required', Rule::in([ShiftGroup::Early->value, ShiftGroup::Late->value])],
+            'location' => ['required', Rule::exists('locations', 'code')],
+        ]);
+        $date = CarbonImmutable::parse($validated['date']);
+        abort_unless($date->year === $roster->year && $date->month === $roster->month, 422);
+
+        return response()->json($finder->standIns($roster, $date, ShiftGroup::from($validated['group']), $validated['location']));
+    }
+
+    /** Put the chosen person into the open place (room / EGE code chosen automatically). */
+    public function standIn(Request $request, Roster $roster, ReplacementFinder $finder, RosterEditor $editor, ShiftLeads $leads): RedirectResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', Rule::exists('employees', 'id')],
+            'date' => ['required', 'date_format:Y-m-d'],
+            'group' => ['required', Rule::in([ShiftGroup::Early->value, ShiftGroup::Late->value])],
+            'location' => ['required', Rule::exists('locations', 'code')],
+        ]);
+        $date = CarbonImmutable::parse($validated['date']);
+        abort_unless($date->year === $roster->year && $date->month === $roster->month, 422);
+        $group = ShiftGroup::from($validated['group']);
+        $location = \App\Models\Location::where('code', $validated['location'])->first();
+        $employee = Employee::findOrFail($validated['employee_id']);
+
+        // only people the finder offers (hard rules)
+        $offered = collect($finder->standIns($roster, $date, $group, $location->code)['candidates'])->pluck('employee_id');
+        if (! $offered->contains($employee->id)) {
+            return back()->withErrors(['stand_in' => __('errors.stand_in_not_allowed')]);
+        }
+
+        $code = $finder->codeForOpenPlace($finder->team($date, $group, $location), $group, $location, $employee->role === \App\Enums\EmployeeRole::Trainee);
+        $editor->because('stand_in');
+        $editor->updateCell($roster, $employee, $date, [
+            'shift_code_id' => $code->id,
+            'location_id' => $location->code === 'MAIN' ? null : $location->id,
+        ], $request->user());
+        $editor->because(null);
+        $leads->assign($roster, $date);
+
+        return back()->with('success', __('flash.stand_in', ['name' => $employee->first_name.' '.$employee->last_name, 'code' => $code->code]));
+    }
+
     public function replace(Request $request, Roster $roster, RosterEditor $editor): RedirectResponse
     {
         $this->applyReplace($request, $roster, $editor);
@@ -219,6 +352,7 @@ class RosterController extends Controller
 
         $editor->replace($roster, Employee::findOrFail($validated['employee_id']), Employee::findOrFail($validated['replacement_id']),
             $date, (int) $validated['absence_code_id'], $request->user());
+        app(ShiftLeads::class)->assign($roster, $date);
     }
 
     /*
@@ -305,6 +439,49 @@ class RosterController extends Controller
         $editor->publish($roster, $request->user());
 
         return back()->with('success', __('flash.published'));
+    }
+
+    /**
+     * Delete a draft month completely (cells, the month itself and any saved balances of that month).
+     * Published months are protected: staff may already rely on them.
+     * Wishes / vacation that were approved and touch this month are set back to "open",
+     * so they show up again (pre-ticked) the next time the month is generated.
+     * (A vacation 27.12.–07.01. keeps its January cells; approving it again rewrites them the same way.)
+     */
+    public function destroy(Request $request, Roster $roster): RedirectResponse
+    {
+        abort_if($roster->status !== RosterStatus::Draft, 422, __('errors.roster_published_delete'));
+
+        $month = CarbonImmutable::create($roster->year, $roster->month, 1);
+        $label = sprintf('%04d-%02d', $roster->year, $roster->month);
+
+        DB::transaction(function () use ($request, $roster, $month, $label) {
+            $cells = $roster->entries()->count();
+
+            $reopened = StaffRequest::where('status', RequestStatus::Approved)
+                ->whereIn('type', [RequestType::WishOff, RequestType::WishWork, RequestType::Vacation])
+                ->where('start_date', '<=', $month->endOfMonth()->toDateString())
+                ->where('end_date', '>=', $month->toDateString())
+                ->update(['status' => RequestStatus::Open, 'decided_by' => null, 'decided_at' => null, 'admin_comment' => null]);
+
+            MonthlyBalance::where(['year' => $roster->year, 'month' => $roster->month])->delete();
+            $roster->entries()->delete();
+            $roster->delete();
+
+            AuditLog::create([
+                'user_id' => $request->user()->id,
+                'action' => 'Roster.deleted',
+                'auditable_type' => $roster->getMorphClass(),
+                'auditable_id' => $roster->id,
+                'subject_date' => $month->toDateString(),
+                'reason' => 'deleted',
+                'reason_params' => ['cells' => $cells],
+                'old_values' => ['status' => $roster->status->value, 'cells' => $cells, 'reopened_requests' => $reopened],
+                'description' => sprintf('Draft roster %s deleted (%d cells, %d requests reopened)', $label, $cells, $reopened),
+            ]);
+        });
+
+        return to_route('roster.index', ['month' => $label])->with('success', __('flash.roster_deleted'));
     }
 
     /** "2026-11" → first day of that month; invalid or missing → current month. */

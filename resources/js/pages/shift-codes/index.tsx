@@ -10,6 +10,7 @@ import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
+    Briefcase,
     Building2,
     ChevronLeft,
     ChevronRight,
@@ -28,8 +29,8 @@ import {
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
-type ShiftGroup = 'early' | 'late' | 'off' | 'absence' | 'training';
-const GROUPS: ShiftGroup[] = ['early', 'late', 'off', 'absence', 'training'];
+type ShiftGroup = 'early' | 'late' | 'off' | 'absence' | 'training' | 'office';
+const GROUPS: ShiftGroup[] = ['early', 'late', 'office', 'off', 'absence', 'training'];
 
 interface ShiftCode {
     id: number;
@@ -125,7 +126,14 @@ export default function ShiftCodesIndex(props: Props) {
 
 /* ---------- Codes ---------- */
 
-const GROUP_ICON: Record<ShiftGroup, React.ElementType> = { early: Sun, late: Moon, off: Coffee, absence: UserX, training: GraduationCap };
+const GROUP_ICON: Record<ShiftGroup, React.ElementType> = {
+    early: Sun,
+    late: Moon,
+    off: Coffee,
+    absence: UserX,
+    training: GraduationCap,
+    office: Briefcase,
+};
 
 function CodesTab({ codes }: { codes: ShiftCode[] }) {
     const { t } = useTranslation();
@@ -201,7 +209,7 @@ function CodeCard({ code, onEdit, onDelete }: { code: ShiftCode; onEdit: () => v
                     {code.hours > 0 && ` · ${formatNumber(code.hours, 2)} h`}
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-1">
-                    {code.location === 'EGE' && <Tag tone="bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300">EGE</Tag>}
+                    {code.location === 'EGE' && <Tag tone="bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300">EG</Tag>}
                     {!code.counts_as_work && <Tag tone="bg-muted text-muted-foreground">{t('codes.tag.no_hours')}</Tag>}
                     {code.is_vacation && (
                         <Tag tone="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">{t('codes.tag.vacation')}</Tag>
@@ -555,6 +563,13 @@ function HolidaysTab({ year, holidays }: { year: number; holidays: Holiday[] }) 
                     </Button>
                 </div>
                 <p className="text-muted-foreground text-sm">{t('holidays.intro')}</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 dark:border-violet-900 dark:bg-violet-950/40">
+                <Button size="sm" onClick={() => router.post(route('holidays.national'), { year }, { preserveScroll: true, preserveState: true })}>
+                    <PartyPopper /> {t('holidays.add_national', { year })}
+                </Button>
+                <span className="text-muted-foreground min-w-0 flex-1 text-xs">{t('holidays.national_hint')}</span>
             </div>
 
             <ul className="grid gap-2 sm:grid-cols-2">

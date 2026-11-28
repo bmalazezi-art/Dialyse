@@ -60,7 +60,9 @@ class MyScheduleController extends Controller
                     'entry' => $own ? [
                         'code' => $own->shiftCode->code,
                         'label' => $own->shiftCode->label,
-                        'color' => $own->shiftCode->color,
+                        // weekday colours (Mo/Mi/Fr blue/red, Di/Do/Sa green/yellow)
+                        'color' => \App\Support\ShiftColors::for($own->shiftCode->code, $group->value, $own->shiftCode->color, $d->isoWeekday())['background'],
+                        'text' => \App\Support\ShiftColors::for($own->shiftCode->code, $group->value, $own->shiftCode->color, $d->isoWeekday())['text'],
                         'group' => $group->value,
                         'starts_at' => $own->shiftCode->starts_at ? substr($own->shiftCode->starts_at, 0, 5) : null,
                         'ends_at' => $own->shiftCode->ends_at ? substr($own->shiftCode->ends_at, 0, 5) : null,
@@ -135,7 +137,8 @@ class MyScheduleController extends Controller
             'date' => $entry->date->toDateString(),
             'code' => $entry->shiftCode->code,
             'label' => $entry->shiftCode->label,
-            'color' => $entry->shiftCode->color,
+            'color' => \App\Support\ShiftColors::for($entry->shiftCode->code, $entry->shiftCode->group->value, $entry->shiftCode->color, $entry->date->isoWeekday())['background'],
+            'text' => \App\Support\ShiftColors::for($entry->shiftCode->code, $entry->shiftCode->group->value, $entry->shiftCode->color, $entry->date->isoWeekday())['text'],
             'group' => $entry->shiftCode->group->value,
             'starts_at' => $entry->shiftCode->starts_at ? substr($entry->shiftCode->starts_at, 0, 5) : null,
             'ends_at' => $entry->shiftCode->ends_at ? substr($entry->shiftCode->ends_at, 0, 5) : null,

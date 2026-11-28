@@ -35,7 +35,7 @@ return new class extends Migration
             $table->string('code', 5)->unique();
             $table->string('label');
             $table->string('color', 7); // #RRGGBB
-            $table->string('group', 20); // early | late | off | absence | training
+            $table->string('group', 20); // early | late | off | absence | training | office
             $table->time('starts_at')->nullable();
             $table->time('ends_at')->nullable();
             $table->decimal('hours', 4, 2)->default(0);

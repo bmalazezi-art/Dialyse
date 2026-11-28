@@ -56,6 +56,8 @@ class HandleInertiaRequests extends Middleware
                 : null,
             // false: only the admin signs in, people get no login fields / invitations
             'staffLogin' => (bool) config('dialyse.staff_login'),
+            // weekday colours for early / late shifts (Mo/Mi/Fr blue/red, Di/Do/Sa green/yellow)
+            'shiftDayColors' => \App\Support\ShiftColors::forFrontend(),
             'flash' => fn () => ['success' => $request->session()->get('success')],
             'locale' => app()->getLocale(),
             'translations' => fn () => $this->translations(app()->getLocale()),

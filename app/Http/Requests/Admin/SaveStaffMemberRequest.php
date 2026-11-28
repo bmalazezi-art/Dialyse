@@ -45,6 +45,14 @@ class SaveStaffMemberRequest extends FormRequest
             'can_work_ege' => ['boolean'],
             'ege_only' => ['boolean'],
             'can_do_pd' => ['boolean'],
+            'can_work_slk' => ['boolean'],
+            'slk_only' => ['boolean'],
+            'can_lead' => ['boolean'],
+            'free_weekdays' => ['nullable', 'array', 'max:6'],
+            'free_weekdays.*' => ['integer', 'distinct', 'between:1,7'],
+            'office_weekdays' => ['nullable', 'array', 'max:6'],
+            'office_weekdays.*' => ['integer', 'distinct', 'between:1,7'],
+            'work_with_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('employees', 'id')],
             'active' => ['boolean'],
         ];
     }

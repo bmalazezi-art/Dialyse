@@ -7,7 +7,9 @@ use App\Enums\RequestType;
 use App\Enums\RosterStatus;
 use App\Enums\ShiftGroup;
 use App\Models\AuditLog;
+use App\Models\Employee;
 use App\Models\Holiday;
+use App\Models\Location;
 use App\Models\Roster;
 use App\Models\RosterEntry;
 use App\Models\ShiftCode;
@@ -15,6 +17,7 @@ use App\Models\StaffingRule;
 use App\Models\StaffRequest;
 use App\Models\User;
 use App\Services\Roster\RosterEditor;
+use App\Services\Roster\ShiftLeads;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +26,9 @@ use Illuminate\Support\Facades\DB;
  * Approving / rejecting staff requests and the warnings shown to the admin.
  *
  * Approval writes locked cells into the roster (creating draft rosters for months that do not exist yet):
- *  - vacation:  U on Mon–Fri (not holidays), F on Sat/Sun
+ *  - vacation:  U on Mon–Fri (not holidays), F on Sat/Sun; plus (config, both on by default):
+ *               a weekend directly before / after the vacation is F (nobody works it),
+ *               and the last working day before that free block is an early shift (Früh)
  *  - wish_off:  F
  *  - wish_work: the requested shift code
  *  - swap:      exchanges both people's shifts on that day
@@ -59,9 +64,21 @@ class RequestService
                         'locked' => true,
                     ], $admin);
                 }
+
+                if ($request->type === RequestType::Vacation) {
+                    $this->surroundVacation($request, $employee, $admin, $codes['F']);
+                }
             }
 
             $this->editor->because(null);
+            // touched days keep exactly one Schichtleitung per shift
+            $period = CarbonPeriod::create($request->start_date->copy()->subDays(3), $request->end_date->copy()->addDays(3));
+            foreach ($period as $day) {
+                $day = CarbonImmutable::instance($day);
+                if ($roster = Roster::where(['year' => $day->year, 'month' => $day->month])->first()) {
+                    app(ShiftLeads::class)->assign($roster, $day);
+                }
+            }
             $this->decide($request, $admin, RequestStatus::Approved, $comment);
         });
     }
@@ -138,6 +155,74 @@ class RequestService
             fn ($d) => CarbonImmutable::instance($d)->startOfDay(),
             CarbonPeriod::create($request->start_date, $request->end_date)->toArray(),
         );
+    }
+
+    /**
+     * Around a vacation: the weekend directly before and after it becomes F, and the last working day
+     * before that free block gets an early shift (e.g. vacation Mon 28.12.: Fri 25.12. Früh, Sat/Sun free;
+     * vacation until Fri 08.01.: Sat/Sun 09./10.01. free). All locked, so the planner keeps them.
+     * Cells that are already locked (approved requests) or absences / training / office are never overwritten.
+     */
+    private function surroundVacation(StaffRequest $request, Employee $employee, User $admin, int $offCodeId): void
+    {
+        $start = CarbonImmutable::instance($request->start_date)->startOfDay();
+        $end = CarbonImmutable::instance($request->end_date)->startOfDay();
+
+        $freeBefore = [];
+        for ($d = $start->subDay(); $d->isWeekend(); $d = $d->subDay()) {
+            $freeBefore[] = $d;
+        }
+        $freeAfter = [];
+        for ($d = $end->addDay(); $d->isWeekend(); $d = $d->addDay()) {
+            $freeAfter[] = $d;
+        }
+
+        $weekendBeforeFree = true;
+        if (config('dialyse.vacation_free_weekends', true)) {
+            foreach ([...$freeBefore, ...$freeAfter] as $date) {
+                if ($this->mayOverwrite($employee, $date)) {
+                    $this->editor->updateCell($this->rosterFor($date), $employee, $date,
+                        ['shift_code_id' => $offCodeId, 'location_id' => null, 'extra_hours' => 0, 'locked' => true], $admin);
+                } elseif (in_array($date, $freeBefore, false)) {
+                    $weekendBeforeFree = false; // e.g. an approved work wish on that Saturday stays
+                }
+            }
+        }
+
+        // only when the person really goes into a free block (not if they still work that weekend)
+        if (config('dialyse.vacation_early_before', true) && $weekendBeforeFree) {
+            // the day before the free block (Friday before a Monday start)
+            $date = ($freeBefore === [] ? $start : end($freeBefore))->subDay();
+            $codeId = $this->earlyCodeFor($employee, $date);
+            if ($codeId !== null && $this->mayOverwrite($employee, $date)) {
+                $this->editor->updateCell($this->rosterFor($date), $employee, $date,
+                    ['shift_code_id' => $codeId, 'location_id' => null, 'extra_hours' => 0, 'locked' => true], $admin);
+            }
+        }
+    }
+
+    /** Only empty cells and unlocked early / late / off cells may be changed automatically. */
+    private function mayOverwrite(Employee $employee, CarbonImmutable $date): bool
+    {
+        $entry = RosterEntry::with('shiftCode')->where(['employee_id' => $employee->id, 'date' => $date->toDateString()])->first();
+
+        return $entry === null
+            || (! $entry->locked && in_array($entry->shiftCode->group, [ShiftGroup::Early, ShiftGroup::Late, ShiftGroup::Off], true));
+    }
+
+    /** V1 in the main unit (VEG for "always EGE" staff) – only if that day has an early shift there. */
+    private function earlyCodeFor(Employee $employee, CarbonImmutable $date): ?int
+    {
+        $code = ShiftCode::where('code', $employee->slk_only ? 'SLK' : ($employee->ege_only ? 'VEG' : 'V1'))->where('active', true)->first();
+        if (! $code) {
+            return null;
+        }
+        $hasShift = StaffingRule::where('weekday', $date->isoWeekday())
+            ->where('shift_group', ShiftGroup::Early->value)
+            ->where('location_id', $code->location_id ?? Location::where('code', 'MAIN')->value('id'))
+            ->where('required', '>', 0)->exists();
+
+        return $hasShift ? $code->id : null;
     }
 
     /** @return array{0: int, 1: int} staffed and required (all locations) for one group on one day */

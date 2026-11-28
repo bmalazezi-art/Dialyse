@@ -11,7 +11,7 @@ class OvertimePayout extends Model
 
     protected function casts(): array
     {
-        return ['hours' => 'decimal:2'];
+        return ['hours' => 'decimal:4'];
     }
 
     public function employee(): BelongsTo

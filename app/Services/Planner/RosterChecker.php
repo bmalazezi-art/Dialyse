@@ -23,9 +23,17 @@ use Illuminate\Support\Collection;
  *  not_ege       – someone in EGE who is not set up for it
  *  ege_only      – someone marked "always EGE" planned in the main unit
  *  saturdays     – someone works more Saturdays than allowed (2 per month stay free)
- *  not_pd        – someone in the EGE on a peritoneal dialysis day without the PD qualification
+ *  not_slk       – someone in SLK who is not marked for SLK
+ *  slk_only      – an SLK regular ("Immer in SLK") planned outside SLK
+ *  no_pd         – an EGE shift on a peritoneal dialysis day (Tue / Thu / Sat) without any PD-qualified nurse
  *  week_overload – more shifts in a week than the employment % allows
  *  only_trainees – a location/shift staffed only by trainees (no qualified nurse)
+ *  too_many_trainees – more trainees in one shift than allowed (config dialyse.max_trainees_per_shift, 2)
+ *  trainees_same_room – two or more trainees in the same room (Saal)
+ *  trainee_alone – a trainee in a room without a qualified nurse
+ *  fixed_day_off – someone works on their fixed day off (employee setting "feste freie Tage")
+ *  no_lead       – an early or late shift without a Schichtleitung on a floor (OG = main unit, EG = EGE)
+ *  multiple_leads – more than one Schichtleitung in the same shift on the same floor
  */
 class RosterChecker
 {
@@ -43,6 +51,8 @@ class RosterChecker
         $byDate = $working->groupBy(fn ($e) => $e->date->toDateString());
 
         $problems = [];
+        $plasma = \App\Models\DayFlag::plasmapheresisDays($start, $end);
+        $slkId = $locations->firstWhere('code', 'SLK')?->id;
 
         for ($d = $start; $d <= $end; $d = $d->addDay()) {
             $date = $d->toDateString();
@@ -50,9 +60,12 @@ class RosterChecker
 
             foreach ($rules->where('weekday', $d->isoWeekday()) as $rule) {
                 $have = $day->filter(fn ($e) => $e->shiftCode->group === $rule->shift_group && ($e->location_id ?? $mainId) === $rule->location_id)->count();
-                if ($have < $rule->required) {
+                // Plasmapherese day: SLK needs a 3rd person
+                $required = $rule->location_id === $slkId && $rule->required > 0 && isset($plasma[$date])
+                    ? max($rule->required, \App\Models\DayFlag::plasmapheresisStaff()) : $rule->required;
+                if ($have < $required) {
                     $problems[] = ['type' => 'understaffed', 'date' => $date, 'location' => $locations[$rule->location_id]->code,
-                        'group' => $rule->shift_group->value, 'have' => $have, 'need' => $rule->required];
+                        'group' => $rule->shift_group->value, 'have' => $have, 'need' => $required];
                 }
             }
 
@@ -60,6 +73,62 @@ class RosterChecker
                 if ($team->every(fn ($e) => $e->employee->role === EmployeeRole::Trainee)) {
                     [$locationId, $groupValue] = explode('|', $key);
                     $problems[] = ['type' => 'only_trainees', 'date' => $date, 'location' => $locations[(int) $locationId]->code, 'group' => $groupValue];
+                }
+            }
+
+            foreach ($day as $entry) {
+                if ($entry->employee->isFreeWeekday($d->isoWeekday())) {
+                    $problems[] = ['type' => 'fixed_day_off', 'date' => $date,
+                        'employee' => $entry->employee->first_name.' '.$entry->employee->last_name];
+                }
+            }
+
+            // trainees: max. per shift, and in the main unit one per room next to a qualified nurse
+            $maxTrainees = (int) config('dialyse.max_trainees_per_shift', 2);
+            foreach ($day->groupBy(fn ($e) => ($e->location_id ?? $mainId).'|'.$e->shiftCode->group->value) as $key => $team) {
+                [$locationId, $groupValue] = explode('|', $key);
+                $count = $team->filter(fn ($e) => $e->employee->role === EmployeeRole::Trainee)->count();
+                if ($count > $maxTrainees) {
+                    $problems[] = ['type' => 'too_many_trainees', 'date' => $date, 'location' => $locations[(int) $locationId]->code,
+                        'group' => $groupValue, 'have' => $count, 'need' => $maxTrainees];
+                }
+            }
+            foreach ($day->filter(fn ($e) => ($e->location_id ?? $mainId) === $mainId)->groupBy('shift_code_id') as $room) {
+                $inRoom = $room->filter(fn ($e) => $e->employee->role === EmployeeRole::Trainee)->count();
+                if ($inRoom === 0) {
+                    continue;
+                }
+                $label = $room->first()->shiftCode->label;
+                if ($inRoom > 1) {
+                    $problems[] = ['type' => 'trainees_same_room', 'date' => $date, 'room' => $label, 'have' => $inRoom];
+                } elseif ($inRoom === $room->count()) {
+                    $problems[] = ['type' => 'trainee_alone', 'date' => $date, 'room' => $label,
+                        'employee' => $room->first()->employee->first_name.' '.$room->first()->employee->last_name];
+                }
+            }
+
+            // peritoneal dialysis days: every EGE shift needs at least one PD-qualified nurse (one is enough)
+            if (in_array($d->isoWeekday(), (array) config('dialyse.pd_weekdays'), true)) {
+                $egeId = $locations->firstWhere('code', 'EGE')?->id;
+                foreach ($day->filter(fn ($e) => ($e->location_id ?? $e->shiftCode->location_id) === $egeId)->groupBy(fn ($e) => $e->shiftCode->group->value) as $groupValue => $team) {
+                    if (! $team->contains(fn ($e) => $e->employee->can_do_pd)) {
+                        $problems[] = ['type' => 'no_pd', 'date' => $date, 'group' => $groupValue];
+                    }
+                }
+            }
+
+            // Schichtleitung: one per shift and floor
+            foreach ($day->groupBy(fn ($e) => ($e->location_id ?? $e->shiftCode->location_id ?? $mainId).'|'.$e->shiftCode->group->value) as $key => $team) {
+                [$locationId, $groupValue] = explode('|', $key);
+                $leads = $team->where('is_lead', true)->count();
+                $location = $locations[(int) $locationId]->code;
+                foreach ($team->filter(fn ($e) => $e->is_lead && $e->employee->role === EmployeeRole::Trainee) as $e) {
+                    $problems[] = ['type' => 'trainee_lead', 'date' => $date, 'employee' => $e->employee->first_name.' '.$e->employee->last_name];
+                }
+                if ($leads === 0) {
+                    $problems[] = ['type' => 'no_lead', 'date' => $date, 'group' => $groupValue, 'location' => $location];
+                } elseif ($leads > 1) {
+                    $problems[] = ['type' => 'multiple_leads', 'date' => $date, 'group' => $groupValue, 'location' => $location, 'have' => $leads];
                 }
             }
 
@@ -87,11 +156,15 @@ class RosterChecker
                 if ($inEge && ! $employee->can_work_ege && ! $employee->ege_only) {
                     $problems[] = ['type' => 'not_ege', 'date' => $entry->date->toDateString(), 'employee' => $this->name($employee)];
                 }
-                if ($inEge && ! $employee->can_do_pd && in_array($entry->date->isoWeekday(), (array) config('dialyse.pd_weekdays'), true)) {
-                    $problems[] = ['type' => 'not_pd', 'date' => $entry->date->toDateString(), 'employee' => $this->name($employee)];
-                }
                 if (! $inEge && $employee->ege_only && in_array($entry->shiftCode->group, [ShiftGroup::Early, ShiftGroup::Late], true)) {
                     $problems[] = ['type' => 'ege_only', 'date' => $entry->date->toDateString(), 'employee' => $this->name($employee)];
+                }
+                $inSlk = $slkId && $locationId === $slkId;
+                if ($inSlk && ! $employee->canWorkSlk()) {
+                    $problems[] = ['type' => 'not_slk', 'date' => $entry->date->toDateString(), 'employee' => $this->name($employee)];
+                }
+                if (! $inSlk && $employee->slk_only && in_array($entry->shiftCode->group, [ShiftGroup::Early, ShiftGroup::Late], true)) {
+                    $problems[] = ['type' => 'slk_only', 'date' => $entry->date->toDateString(), 'employee' => $this->name($employee)];
                 }
             }
 

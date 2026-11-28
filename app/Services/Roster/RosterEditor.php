@@ -222,14 +222,25 @@ class RosterEditor
             'extra_hours' => (float) $entry->extra_hours,
             'extra_reason' => $entry->extra_reason,
             'note' => $entry->note,
+            'locked' => (bool) $entry->locked,
         ];
+    }
+
+    /** One id per request: everything saved in one step (e.g. a swap) can be undone together. */
+    private static function batch(): string
+    {
+        if (! app()->bound('audit.batch')) {
+            app()->instance('audit.batch', (string) \Illuminate\Support\Str::uuid());
+        }
+
+        return app('audit.batch');
     }
 
     /** @param array{0: string, 1: array<string, mixed>} $reason */
     private function log(User $user, Roster $roster, string $action, Employee $employee, CarbonImmutable $date, ?array $old, ?array $new, array $reason): void
     {
         $describe = fn (?array $s) => $s === null ? '—' : $s['code']
-            .($s['location'] === 'EGE' ? ' (EGE)' : '')
+            .($s['location'] === 'EGE' ? ' (EG)' : '')
             .($s['extra_hours'] != 0 ? sprintf(' %+.2f h', $s['extra_hours']) : '');
 
         AuditLog::create([
@@ -244,6 +255,7 @@ class RosterEditor
             'subject_date' => $date->toDateString(),
             'reason' => $reason[0],
             'reason_params' => $reason[1] ?: null,
+            'batch' => self::batch(),
         ]);
     }
 

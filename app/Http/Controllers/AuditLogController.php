@@ -22,7 +22,7 @@ class AuditLogController extends Controller
 {
     /** Areas shown as filter buttons; value = prefixes of the action column. */
     private const AREAS = [
-        'roster' => ['Roster', 'RosterEntry', 'OvertimePayout'],
+        'roster' => ['Roster', 'RosterEntry', 'OvertimePayout', 'BalanceAdjustment'],
         'requests' => ['StaffRequest'],
         'people' => ['User', 'Employee'],
         'settings' => ['ShiftCode', 'StaffingRule', 'Holiday'],
@@ -122,6 +122,7 @@ class AuditLogController extends Controller
         $new = $log->new_values;
         $isCell = str_starts_with($log->action, 'RosterEntry.');
         $isPayout = $log->action === 'OvertimePayout.updated';
+        $isHours = $log->action === 'BalanceAdjustment.updated'; // the description says it all
 
         return [
             'id' => $log->id,
@@ -138,8 +139,8 @@ class AuditLogController extends Controller
             'reason' => $log->reason,
             'reason_params' => $log->reason_params ?? [],
             // field-level details for settings/people changes
-            'old_values' => $isCell || $isPayout ? null : $old,
-            'new_values' => $isCell || $isPayout ? null : $new,
+            'old_values' => $isCell || $isPayout || $isHours ? null : $old,
+            'new_values' => $isCell || $isPayout || $isHours ? null : $new,
         ];
     }
 

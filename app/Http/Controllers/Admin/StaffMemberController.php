@@ -57,6 +57,7 @@ class StaffMemberController extends Controller
                     ...$this->employeeAttributes($request),
                     'sort' => (Employee::max('sort') ?? 0) + 1,
                 ]);
+                $this->linkPartner($employee, $request->validated('work_with_id'));
                 Audit::created($employee, "{$user->name} added to roster");
             }
 
@@ -95,6 +96,7 @@ class StaffMemberController extends Controller
                 $employee = $user->employee ?? $user->employee()->make(['sort' => (Employee::max('sort') ?? 0) + 1]);
                 $isNew = ! $employee->exists;
                 $employee->fill($this->employeeAttributes($request))->save();
+                $this->linkPartner($employee, $request->validated('work_with_id'));
                 $isNew
                     ? Audit::created($employee, "{$user->name} added to roster")
                     : Audit::updated($employee, "Roster data of {$user->name} updated");
@@ -102,6 +104,25 @@ class StaffMemberController extends Controller
         });
 
         return back()->with('success', __('flash.saved'));
+    }
+
+    /** "Arbeitet zusammen mit" is mutual: linking A with B links B with A and ends both people's old links. */
+    private function linkPartner(Employee $employee, mixed $partnerId): void
+    {
+        $partnerId = $partnerId ? (int) $partnerId : null;
+        if ($partnerId === $employee->id) {
+            $partnerId = null;
+        }
+        if ($partnerId === $employee->work_with_id && ($partnerId === null || Employee::whereKey($partnerId)->value('work_with_id') === $employee->id)) {
+            return;
+        }
+        // end old links on both sides
+        Employee::where('work_with_id', $employee->id)->update(['work_with_id' => null]);
+        if ($partnerId) {
+            Employee::where('work_with_id', $partnerId)->update(['work_with_id' => null]);
+            Employee::whereKey($partnerId)->update(['work_with_id' => $employee->id]);
+        }
+        $employee->update(['work_with_id' => $partnerId]);
     }
 
     private function userAttributes(SaveStaffMemberRequest $request): array
@@ -130,10 +151,19 @@ class StaffMemberController extends Controller
             'vacation_days_per_year' => $request->validated('vacation_days_per_year'),
             'opening_balance' => $request->validated('opening_balance') ?? 0,
             'is_core' => $request->boolean('is_core'),
+            // trainees never lead a shift
+            'can_lead' => $request->boolean('can_lead') && $request->validated('role') !== 'trainee',
             // "always EGE" implies "can work in EGE"
             'can_work_ege' => $request->boolean('can_work_ege') || $request->boolean('ege_only'),
             'ege_only' => $request->boolean('ege_only'),
             'can_do_pd' => $request->boolean('can_do_pd'),
+            // SLK: "always in SLK" implies "can work in SLK"; never trainees; never together with "always EGE"
+            'can_work_slk' => $request->validated('role') !== 'trainee' && ($request->boolean('can_work_slk') || $request->boolean('slk_only')),
+            'slk_only' => $request->validated('role') !== 'trainee' && $request->boolean('slk_only') && ! $request->boolean('ege_only'),
+            // a day is either a fixed office day or a fixed day off, office wins
+            'office_weekdays' => collect($request->validated('office_weekdays') ?? [])->map(fn ($d) => (int) $d)->sort()->values()->all() ?: null,
+            'free_weekdays' => collect($request->validated('free_weekdays') ?? [])->map(fn ($d) => (int) $d)
+                ->diff(collect($request->validated('office_weekdays') ?? [])->map(fn ($d) => (int) $d))->sort()->values()->all() ?: null,
             'active' => $request->boolean('active', true),
         ];
     }
@@ -155,14 +185,21 @@ class StaffMemberController extends Controller
             'account_status' => $user->activated_at ? 'active' : ($user->invited_at ? 'invited' : 'password'),
             'invited_at' => $user->invited_at?->toIso8601String(),
             'in_roster' => $employee !== null,
+            'employee_id' => $employee?->id,
             'role' => $employee?->role->value,
             'employment_pct' => $employee?->employment_pct,
             'vacation_days_per_year' => $employee ? (float) $employee->vacation_days_per_year : null,
             'opening_balance' => $employee ? (float) $employee->opening_balance : null,
             'is_core' => (bool) $employee?->is_core,
+            'can_lead' => (bool) $employee?->can_lead,
             'can_work_ege' => (bool) $employee?->can_work_ege,
             'ege_only' => (bool) $employee?->ege_only,
             'can_do_pd' => (bool) $employee?->can_do_pd,
+            'can_work_slk' => (bool) $employee?->can_work_slk,
+            'slk_only' => (bool) $employee?->slk_only,
+            'free_weekdays' => $employee?->free_weekdays ?? [],
+            'office_weekdays' => $employee?->office_weekdays ?? [],
+            'work_with_id' => $employee?->work_with_id,
             'active' => $employee?->active ?? true,
             'sort' => $employee?->sort ?? PHP_INT_MAX,
         ];

@@ -5,11 +5,14 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useTranslation } from '@/lib/i18n';
+import { formatHM } from '@/lib/minutes';
+import { useShiftColor } from '@/lib/shift-colors';
 import { cn } from '@/lib/utils';
 import { router } from '@inertiajs/react';
 import { Lock, Star } from 'lucide-react';
 import { createContext, useContext, useState } from 'react';
 import { CellEditor } from './cell-editor';
+import { StandInContext } from './stand-in-dialog';
 import {
     type CoverageCount,
     type DayCoverage,
@@ -48,7 +51,8 @@ const METRICS = ['actual', 'target', 'balance_prev', 'paid', 'balance_new', 'vac
 const metricRight = (index: number) => (METRICS.length - 1 - index) * METRIC_W;
 
 function dayTone(day: RosterDay) {
-    if (day.holiday || day.weekday === 7) return 'bg-roster-sunday';
+    if (day.holiday) return 'bg-roster-holiday';
+    if (day.weekday === 7) return 'bg-roster-sunday';
     if (day.weekday === 6) return 'bg-roster-saturday';
     return '';
 }
@@ -70,7 +74,7 @@ export function RosterGrid({ days, employees, codes, coverage, roster, canManage
         <EditContext.Provider value={editable}>
             <div data-roster-scroll className="relative max-h-[calc(100vh-220px)] min-h-64 overflow-auto rounded-lg border">
                 <table
-                    className="border-separate border-spacing-0 text-xs"
+                    className="app-zebra border-separate border-spacing-0 text-xs"
                     style={{ width: nameW + days.length * DAY_W + metrics.length * METRIC_W, tableLayout: 'fixed' }}
                 >
                     <colgroup>
@@ -114,6 +118,7 @@ export function RosterGrid({ days, employees, codes, coverage, roster, canManage
                         ))}
                     </tbody>
 
+                    {coverage.length > 0 && (
                     <tfoot className="sticky bottom-0 z-20">
                         <tr>
                             <th className="bg-background sticky left-0 z-30 border-t border-r px-3 py-1.5 text-left">
@@ -134,6 +139,7 @@ export function RosterGrid({ days, employees, codes, coverage, roster, canManage
                             ))}
                         </tr>
                     </tfoot>
+                    )}
                 </table>
             </div>
             {editable && isMobile && open && <MobileCellDialog open={open} days={days} employees={employees} />}
@@ -143,20 +149,135 @@ export function RosterGrid({ days, employees, codes, coverage, roster, canManage
 
 function HeaderDay({ day }: { day: RosterDay }) {
     const { t } = useTranslation();
+    const edit = useContext(EditContext);
     const content = (
-        <div className="flex flex-col items-center leading-tight">
+        <div className="relative flex flex-col items-center leading-tight">
             <span className="text-muted-foreground text-[10px]">{t(`weekday.${WEEKDAY_KEYS[day.weekday - 1]}`)}</span>
-            <span className={cn('font-semibold', day.holiday && 'text-roster-changed')}>{day.day}</span>
+            <span className={cn('font-semibold', day.holiday && 'bg-roster-holiday-strong rounded px-1 text-white')}>{day.day}</span>
+            {day.note && <span className="absolute -top-0.5 right-0.5 size-1.5 rounded-full bg-amber-500" aria-label={t('day_notes.title')} />}
+            {day.plasmapheresis && (
+                <span
+                    className="absolute -top-0.5 left-0.5 rounded bg-[#155E75] px-0.5 text-[8px] leading-3 font-bold text-white"
+                    aria-label={t('day_notes.plasmapheresis')}
+                >
+                    P
+                </span>
+            )}
         </div>
     );
+    const tip = day.holiday || day.note || day.plasmapheresis;
 
-    if (!day.holiday) return content;
+    // admin: click the day to write a note
+    if (edit) {
+        return <DayNotePopover day={day}>{content}</DayNotePopover>;
+    }
+    if (!tip) return content;
 
     return (
         <Tooltip>
             <TooltipTrigger asChild>{content}</TooltipTrigger>
-            <TooltipContent>{day.holiday}</TooltipContent>
+            <TooltipContent className="max-w-56">
+                {day.holiday && <div>{day.holiday}</div>}
+                {day.plasmapheresis && <div>{t('day_notes.plasmapheresis')}</div>}
+                {day.note && <div className="font-medium">{day.note}</div>}
+            </TooltipContent>
         </Tooltip>
+    );
+}
+
+/** Note for one day ("Techniker Saal 2"): click the day header to add, change or remove it. */
+function DayNotePopover({ day, children }: { day: RosterDay; children: React.ReactNode }) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const [text, setText] = useState(day.note ?? '');
+    const [busy, setBusy] = useState(false);
+    const save = (value: string) =>
+        router.put(
+            route('day-notes.update'),
+            { date: day.date, text: value },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onStart: () => setBusy(true),
+                onFinish: () => setBusy(false),
+                onSuccess: () => setOpen(false),
+            },
+        );
+
+    return (
+        <Popover
+            open={open}
+            onOpenChange={(o) => {
+                setOpen(o);
+                if (o) setText(day.note ?? '');
+            }}
+        >
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <PopoverTrigger asChild>
+                        <button type="button" className="hover:bg-muted w-full rounded" aria-label={t('day_notes.edit')}>
+                            {children}
+                        </button>
+                    </PopoverTrigger>
+                </TooltipTrigger>
+                {(day.holiday || day.note || day.plasmapheresis) && (
+                    <TooltipContent className="max-w-56">
+                        {day.holiday && <div>{day.holiday}</div>}
+                        {day.plasmapheresis && <div>{t('day_notes.plasmapheresis')}</div>}
+                        {day.note && <div className="font-medium">{day.note}</div>}
+                    </TooltipContent>
+                )}
+            </Tooltip>
+            <PopoverContent className="w-72" align="start">
+                <form
+                    className="grid gap-2"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        save(text);
+                    }}
+                >
+                    <div className="text-sm font-medium">
+                        {t('day_notes.edit')} · {t(`weekday.${WEEKDAY_KEYS[day.weekday - 1]}`)} {day.day}.
+                        {day.holiday && <span className="text-muted-foreground font-normal"> · {day.holiday}</span>}
+                    </div>
+                    <Input
+                        autoFocus
+                        value={text}
+                        maxLength={300}
+                        onChange={(e) => setText(e.target.value)}
+                        placeholder={t('day_notes.placeholder')}
+                    />
+                    <label className="flex cursor-pointer items-center gap-2 text-sm">
+                        <input
+                            type="checkbox"
+                            className="size-4"
+                            checked={day.plasmapheresis}
+                            disabled={busy}
+                            onChange={(e) =>
+                                router.put(
+                                    route('day-flags.plasmapheresis'),
+                                    { date: day.date, plasmapheresis: e.target.checked },
+                                    { preserveScroll: true, preserveState: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) },
+                                )
+                            }
+                        />
+                        {t('day_notes.plasmapheresis')}
+                    </label>
+                    <div className="flex justify-between gap-2">
+                        {day.note ? (
+                            <Button type="button" variant="ghost" size="sm" className="text-destructive" disabled={busy} onClick={() => save('')}>
+                                {t('day_notes.remove')}
+                            </Button>
+                        ) : (
+                            <span />
+                        )}
+                        <Button type="submit" size="sm" disabled={busy || text.trim() === (day.note ?? '')}>
+                            {t('day_notes.save')}
+                        </Button>
+                    </div>
+                </form>
+            </PopoverContent>
+        </Popover>
     );
 }
 
@@ -239,7 +360,7 @@ function EmployeeRow({
                     >
                         {t(`employee.${employee.role}`)}
                     </span>
-                    {employee.employment_pct}%{employee.target !== null && ` · ${formatNumber(employee.target, 2)} h`}
+                    {employee.employment_pct}%{employee.target != null && ` · ${formatNumber(employee.target, 2)} h`}
                 </div>
             </th>
             {days.map((day, i) => (
@@ -333,7 +454,8 @@ function Cell(props: CellProps) {
 }
 
 function CellDisplay({ cell, code, employee, day }: CellProps) {
-    const { t, formatNumber } = useTranslation();
+    const { t } = useTranslation();
+    const shiftColor = useShiftColor();
 
     if (!cell || !code) return <span className="text-muted-foreground inline-flex h-6 w-9 items-center justify-center">·</span>;
 
@@ -343,12 +465,20 @@ function CellDisplay({ cell, code, employee, day }: CellProps) {
     const chip = (
         <span
             className={cn(
-                'relative inline-flex h-6 w-9 items-center justify-center rounded text-[11px] font-semibold text-white',
+                'relative inline-flex h-6 w-9 items-center justify-center rounded text-[11px] font-semibold',
                 isEge && 'ring-2 ring-sky-400 ring-offset-1 ring-offset-white dark:ring-offset-neutral-900',
             )}
-            style={{ background: code.color }}
+            style={shiftColor(code, day.weekday)}
         >
             {code.code}
+            {cell.lead && (
+                <span
+                    className="lead-badge absolute -top-1.5 -left-1.5 size-3.5 text-[9px]"
+                    aria-label={t('roster.tip.lead')}
+                >
+                    L
+                </span>
+            )}
             {cell.locked && <Lock className="absolute -bottom-1 -left-1 size-2.5 rounded-full bg-white p-px text-amber-600" />}
             {hasInfo && (
                 <span
@@ -361,8 +491,6 @@ function CellDisplay({ cell, code, employee, day }: CellProps) {
         </span>
     );
 
-    const sign = cell.extra_hours > 0 ? '+' : '';
-
     return (
         <Tooltip>
             <TooltipTrigger asChild>{chip}</TooltipTrigger>
@@ -372,12 +500,13 @@ function CellDisplay({ cell, code, employee, day }: CellProps) {
                 </div>
                 <div>
                     {code.code} – {code.label}
-                    {isEge && ' · EGE'}
+                    {isEge && ' · EG'}
                 </div>
+                {cell.lead && <div className="font-medium">● {cell.lead_manual ? t('roster.tip.lead_manual') : t('roster.tip.lead')}</div>}
                 {cell.swapped_with && <div>{t('roster.tip.swapped', { name: cell.swapped_with })}</div>}
                 {cell.extra_hours !== 0 && (
                     <div>
-                        {t('roster.tip.extra', { hours: `${sign}${formatNumber(cell.extra_hours, 2)}` })}
+                        {t('roster.tip.extra', { hours: formatHM(cell.extra_hours) })}
                         {cell.extra_reason && ` – ${cell.extra_reason}`}
                     </div>
                 )}
@@ -390,20 +519,34 @@ function CellDisplay({ cell, code, employee, day }: CellProps) {
 
 function CoverageCell({ coverage, day }: { coverage: DayCoverage; day: RosterDay }) {
     const { t } = useTranslation();
+    const standIn = useContext(StandInContext);
     if (!coverage || (coverage.early.need === 0 && coverage.late.need === 0)) {
         return <span className="text-muted-foreground">—</span>;
     }
 
-    const line = (group: 'early' | 'late', c: CoverageCount) => (
-        <div
-            className={cn(
-                'rounded px-0.5 tabular-nums',
-                c.have < c.need && 'bg-roster-understaffed/20 font-semibold text-amber-800 dark:text-amber-300',
-            )}
-        >
-            {t(`roster.short.${group}`)} {c.have}/{c.need}
-        </div>
-    );
+    const line = (group: 'early' | 'late', c: CoverageCount) => {
+        // admin: an understaffed line opens "Einspringer finden" for the floor that is short
+        const short = coverage.locations.find((l) => l[group].have < l[group].need);
+        const open = standIn && c.have < c.need && short;
+        const className = cn(
+            'rounded px-0.5 tabular-nums',
+            c.have < c.need && 'bg-roster-understaffed/20 font-semibold text-amber-800 dark:text-amber-300',
+            open && 'hover:bg-roster-understaffed/40 cursor-pointer underline decoration-dotted',
+        );
+        const text = `${t(`roster.short.${group}`)} ${c.have}/${c.need}`;
+        return open ? (
+            <button
+                type="button"
+                className={cn(className, 'text-left')}
+                aria-label={`${t('standin.button')} – ${text}`}
+                onClick={() => standIn({ date: day.date, group, location: short.location, have: short[group].have, need: short[group].need })}
+            >
+                {text}
+            </button>
+        ) : (
+            <div className={className}>{text}</div>
+        );
+    };
 
     return (
         <Tooltip>
@@ -419,7 +562,8 @@ function CoverageCell({ coverage, day }: { coverage: DayCoverage; day: RosterDay
                 </div>
                 {coverage.locations.map((l) => (
                     <div key={l.location} className="tabular-nums">
-                        {l.location}: {t('shift_group.early')} {l.early.have}/{l.early.need} · {t('shift_group.late')} {l.late.have}/{l.late.need}
+                        {t(`location.${l.location}`)}: {t('shift_group.early')} {l.early.have}/{l.early.need} · {t('shift_group.late')} {l.late.have}/
+                        {l.late.need}
                     </div>
                 ))}
             </TooltipContent>

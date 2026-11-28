@@ -1,6 +1,6 @@
 @php
     $weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-    $tone = fn ($day) => $day['holiday'] || $day['weekday'] === 7 ? '#efefef' : ($day['weekday'] === 6 ? '#f2f7fd' : '#ffffff');
+    $tone = fn ($day) => $day['holiday'] ? '#e9ddff' : ($day['weekday'] === 7 ? '#efefef' : ($day['weekday'] === 6 ? '#f2f7fd' : '#ffffff'));
     $num = fn ($v, $d = 2) => number_format($v, $d, app()->getLocale() === 'de' ? ',' : '.', '');
     $signed = fn ($v) => ($v > 0 ? '+' : '').$num($v);
     $showBalances = $showBalances ?? true;
@@ -31,6 +31,8 @@
         .legend span { display: inline-block; margin-right: 10px; }
         .legend b { color: #fff; padding: 1px 4px; border-radius: 2px; }
         .footer { margin-top: 6px; color: #666; }
+            .chip { position: relative; }
+        .lead { position: absolute; top: -3px; left: -3px; background: #1e3a8a; color: #fff; font-size: 6px; font-weight: bold; line-height: 7px; width: 7px; text-align: center; border-radius: 1px; }
     </style>
 </head>
 <body>
@@ -63,10 +65,13 @@
                         <small>{{ __('employee.'.$employee['role']) }} · {{ $employee['employment_pct'] }}%</small>
                     </td>
                     @foreach ($employee['entries'] as $i => $cell)
-                        @php $code = $cell ? ($codesById[$cell['code_id']] ?? null) : null; @endphp
+                        @php
+                            $code = $cell ? ($codesById[$cell['code_id']] ?? null) : null;
+                            $clr = $code ? \App\Support\ShiftColors::for($code['code'], $code['group'], $code['color'], $days[$i]['weekday']) : null;
+                        @endphp
                         <td style="background: {{ $tone($days[$i]) }}">
                             @if ($code)
-                                <span class="chip {{ $cell['location'] === 'EGE' ? 'ege' : '' }}" style="background: {{ $code['color'] }}">{{ $code['code'] }}@if ($cell['changed'] || $cell['note'] || $cell['extra_hours'] != 0 || $cell['swapped_with'])<span class="mark">•</span>@endif</span>
+                                <span class="chip {{ $cell['location'] === 'EGE' ? 'ege' : '' }}" style="background: {{ $clr['background'] }}; color: {{ $clr['text'] }}">@if ($cell['lead'] ?? false)<span class="lead">L</span>@endif{{ $code['code'] }}@if ($cell['changed'] || $cell['note'] || $cell['extra_hours'] != 0 || $cell['swapped_with'])<span class="mark">•</span>@endif</span>
                             @endif
                         </td>
                     @endforeach
@@ -100,8 +105,22 @@
             <span><b style="background: {{ $code['color'] }}">{{ $code['code'] }}</b> {{ $code['label'] }}</span>
         @endforeach
         <span>{{ __('roster.legend_ege') }}</span>
+        <span><span class="lead" style="position: static; display: inline-block">L</span> = {{ __('roster.legend_lead') }}</span>
+        <span><b style="background: #7c3aed">&nbsp;&nbsp;</b> {{ __('roster.legend_holiday') }}</span>
+        @if (config('dialyse.weekday_shift_colors.enabled'))
+            <span>{{ __('roster.legend_weekday_colors') }}</span>
+        @endif
         <span><span class="mark">•</span> {{ __('export.marker') }}</span>
     </div>
+    @php($dayNotes = collect($days)->filter(fn ($d) => $d['note'] ?? null))
+    @if ($dayNotes->isNotEmpty())
+        <div class="legend">
+            <b style="color: #111; padding: 0">{{ __('day_notes.title') }}:</b>
+            @foreach ($dayNotes as $d)
+                <span>{{ str_pad($d['day'], 2, '0', STR_PAD_LEFT) }}. – {{ $d['note'] }}</span>
+            @endforeach
+        </div>
+    @endif
     <div class="footer">{{ __('export.generated', ['date' => now()->format('d.m.Y H:i')]) }}</div>
 </body>
 </html>

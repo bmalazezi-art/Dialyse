@@ -19,11 +19,16 @@ class Rules
         return 24 + self::hours($next->starts_at) - self::hours($previous->ends_at);
     }
 
+    /** Enough rest between the two shifts? Always true when the rule is off (min_rest_hours = 0). */
     public static function restOk(ShiftCode $previous, ShiftCode $next): bool
     {
+        $min = (float) config('dialyse.min_rest_hours', 0);
+        if ($min <= 0) {
+            return true;
+        }
         $rest = self::restHours($previous, $next);
 
-        return $rest === null || $rest >= config('dialyse.min_rest_hours');
+        return $rest === null || $rest >= $min;
     }
 
     /** Max working shifts in one calendar week for an employment percentage (100 % → 5, 80 % → 4, 50 % → 3, 30 % → 2). */

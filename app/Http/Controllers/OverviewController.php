@@ -64,7 +64,7 @@ class OverviewController extends Controller
                 'people' => $this->people($today, $group),
             ]),
             'absent' => $today
-                ->filter(fn ($e) => in_array($e->shiftCode->group, [ShiftGroup::Absence, ShiftGroup::Training], true))
+                ->filter(fn ($e) => in_array($e->shiftCode->group, [ShiftGroup::Absence, ShiftGroup::Training, ShiftGroup::Office], true))
                 // doctors never see the reason of a confidential absence (e.g. sick)
                 ->map(fn ($e) => $publishedOnly && $e->shiftCode->confidential
                     ? ['name' => $this->name($e), 'code' => $masked['code'], 'label' => $masked['label'], 'color' => $masked['color']]
@@ -97,7 +97,8 @@ class OverviewController extends Controller
                 'name' => $this->name($e),
                 'short' => $e->employee->first_name.' '.mb_substr($e->employee->last_name, 0, 1).'.',
                 'code' => $e->shiftCode->code,
-                'color' => $e->shiftCode->color,
+                'color' => \App\Support\ShiftColors::for($e->shiftCode->code, $e->shiftCode->group->value, $e->shiftCode->color, $e->date->isoWeekday())['background'],
+                'text' => \App\Support\ShiftColors::for($e->shiftCode->code, $e->shiftCode->group->value, $e->shiftCode->color, $e->date->isoWeekday())['text'],
                 'location' => $e->location?->code ?? $e->shiftCode->location?->code,
                 'core' => $e->employee->is_core,
                 'trainee' => $e->employee->role === EmployeeRole::Trainee,

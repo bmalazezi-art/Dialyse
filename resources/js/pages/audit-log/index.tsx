@@ -76,7 +76,7 @@ export default function AuditLogIndex({ logs, filters, areas, months, employees,
         if (!log.subject_date) return '—';
         const d = new Date(`${log.subject_date}T00:00:00`);
         // month-level entries (generate, publish, payout)
-        if (log.action.startsWith('Roster.') || log.action.startsWith('OvertimePayout.')) {
+        if (log.action.startsWith('Roster.') || log.action.startsWith('OvertimePayout.') || log.action.startsWith('BalanceAdjustment.')) {
             return new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' }).format(d);
         }
         const start = new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit' }).format(d);
@@ -93,7 +93,7 @@ export default function AuditLogIndex({ logs, filters, areas, months, employees,
         if (typeof params.hours === 'number') params.hours = `${params.hours > 0 ? '+' : ''}${formatNumber(params.hours, 2)}`;
         let text = t(`audit.reason.${log.reason}`, params);
         if (params.comment) text += ` – „${params.comment}“`;
-        if (params.note && log.reason === 'payout') text += ` – ${params.note}`;
+        if (params.note && (log.reason === 'payout' || log.reason === 'hours_adjusted')) text += ` – ${params.note}`;
         return text;
     };
 

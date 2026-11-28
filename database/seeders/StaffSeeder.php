@@ -88,6 +88,7 @@ class StaffSeeder extends Seeder
                 'role' => $role,
                 'employment_pct' => $pct,
                 'is_core' => $core,
+                'can_lead' => $core && $role === 'nurse', // Schichtleitung: core nurses
                 'can_work_ege' => $ege,
                 'ege_only' => in_array("$first $last", $egeOnly, true),
                 'can_do_pd' => in_array("$first $last", $pd, true),

@@ -1,4 +1,4 @@
-export type ShiftGroup = 'early' | 'late' | 'off' | 'absence' | 'training';
+export type ShiftGroup = 'early' | 'late' | 'off' | 'absence' | 'training' | 'office';
 
 export interface RosterCode {
     id: number;
@@ -7,6 +7,9 @@ export interface RosterCode {
     color: string;
     group: ShiftGroup;
     active: boolean;
+    /** planned times "HH:MM" (null for absences) */
+    starts_at?: string | null;
+    ends_at?: string | null;
 }
 
 export interface RosterLocation {
@@ -21,6 +24,10 @@ export interface RosterDay {
     /** ISO weekday: 1 = Monday … 7 = Sunday */
     weekday: number;
     holiday: string | null;
+    /** note for this day ("Techniker Saal 2") */
+    note: string | null;
+    /** Plasmapherese in SLK that day (SLK needs a 3rd person) */
+    plasmapheresis: boolean;
 }
 
 export interface RosterCell {
@@ -33,6 +40,10 @@ export interface RosterCell {
     swapped_with: string | null;
     changed: boolean;
     locked: boolean;
+    /** Schichtleitung of this shift (dot on the cell) */
+    lead: boolean;
+    /** lead chosen by the admin (kept when re-planning) */
+    lead_manual: boolean;
 }
 
 export interface RosterEmployee {
@@ -82,4 +93,13 @@ export interface RosterPageProps {
     showBalances: boolean;
     problems: import('./checks-panel').Problem[];
     openWishes: import('./generate-dialog').OpenWish[];
+    hourPlans: import('./hour-plans').HourPlan[];
+    /** hours warning: balances above this are listed in a banner */
+    balanceWarnHours: number;
+    /** minimum rest between shifts in hours; 0 = rule off */
+    minRestHours: number;
+    /** what "Rückgängig" would undo (null: nothing) */
+    undo: { count: number; descriptions: string[]; at: string } | null;
+    /** "Link für Mitarbeiter" (admin only; null = no link) */
+    shareLink: string | null;
 }

@@ -34,6 +34,13 @@ class StaffingRuleSeeder extends Seeder
         foreach ([2, 4, 6] as $weekday) {
             $rules[] = [$ege->id, $weekday, 'early', 2];
         }
+        // SLK (other location): early shift only, Mon–Sat, 2 people (3 on Plasmapherese days, see day_flags).
+        // Not for the fixed test team, which has no SLK staff (SLK has its own test).
+        if (! app()->runningUnitTests() && $slk = Location::where('code', 'SLK')->first()) {
+            foreach (range(1, 6) as $weekday) {
+                $rules[] = [$slk->id, $weekday, 'early', 2];
+            }
+        }
 
         foreach ($rules as [$locationId, $weekday, $group, $required]) {
             StaffingRule::updateOrCreate(

@@ -9,6 +9,7 @@ enum ShiftGroup: string
     case Off = 'off';
     case Absence = 'absence';
     case Training = 'training';
+    case Office = 'office';
 
     /** Groups that count towards daily staffing coverage. */
     public function isCoverage(): bool

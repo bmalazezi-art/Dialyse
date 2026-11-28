@@ -16,7 +16,7 @@ class Employee extends Model
 
     protected $fillable = [
         'user_id', 'first_name', 'last_name', 'role', 'employment_pct',
-        'is_core', 'can_work_ege', 'ege_only', 'can_do_pd', 'vacation_days_per_year', 'opening_balance', 'active', 'sort',
+        'is_core', 'can_work_ege', 'ege_only', 'can_do_pd', 'can_work_slk', 'slk_only', 'free_weekdays', 'office_weekdays', 'work_with_id', 'can_lead', 'vacation_days_per_year', 'opening_balance', 'active', 'sort',
     ];
 
     protected function casts(): array
@@ -27,9 +27,14 @@ class Employee extends Model
             'is_core' => 'boolean',
             'can_work_ege' => 'boolean',
             'ege_only' => 'boolean',
+            'can_work_slk' => 'boolean',
+            'slk_only' => 'boolean',
+            'can_lead' => 'boolean',
+            'free_weekdays' => 'array',
+            'office_weekdays' => 'array',
             'can_do_pd' => 'boolean',
             'vacation_days_per_year' => 'decimal:1',
-            'opening_balance' => 'decimal:2',
+            'opening_balance' => 'decimal:4',
             'active' => 'boolean',
         ];
     }
@@ -68,5 +73,23 @@ class Employee extends Model
     public function requests(): HasMany
     {
         return $this->hasMany(StaffRequest::class);
+    }
+
+    /** Fixed day off every week ("feste freie Tage"), e.g. every Monday. */
+    public function isFreeWeekday(int $isoWeekday): bool
+    {
+        return in_array($isoWeekday, $this->free_weekdays ?? [], true);
+    }
+
+    /** Fixed office day every week ("feste Bürotage"), e.g. every Monday: generating puts B there. */
+    public function isOfficeWeekday(int $isoWeekday): bool
+    {
+        return in_array($isoWeekday, $this->office_weekdays ?? [], true);
+    }
+
+    /** May work in SLK (the regulars "Immer in SLK" and the stand-ins "Kann in SLK arbeiten"); never trainees. */
+    public function canWorkSlk(): bool
+    {
+        return ($this->can_work_slk || $this->slk_only) && $this->role !== \App\Enums\EmployeeRole::Trainee;
     }
 }

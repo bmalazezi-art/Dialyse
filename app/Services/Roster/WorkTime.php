@@ -9,7 +9,8 @@ use Carbon\CarbonImmutable;
 
 /**
  * Working-time rules. Assumptions to confirm with the unit (see README):
- *  - SOLL = Mon–Fri working days of the month (without public holidays) × daily hours.
+ *  - SOLL = fixed monthly hours of a 100 % position (config dialyse.full_time_monthly_hours, 168 h) × employment %;
+ *    if that is 0: Mon–Fri working days of the month (without public holidays) × daily hours.
  *  - Daily hours = full-time weekly hours / 5 × employment %.
  *  - Absence codes that count as working time but have 0 h (vacation, sick) are credited with the daily hours.
  *  - Unpaid absence (absence code that does NOT count as working time, e.g. UA) lowers SOLL by the daily hours
@@ -40,6 +41,11 @@ class WorkTime
     /** @param array<string, true> $holidays */
     public static function targetHours(Employee $employee, int $year, int $month, array $holidays): float
     {
+        $monthly = (float) config('dialyse.full_time_monthly_hours');
+        if ($monthly > 0) {
+            return round($monthly * $employee->employment_pct / 100, 2);
+        }
+
         return round(self::workingDays($year, $month, $holidays) * self::dailyHours($employee), 2);
     }
 

@@ -56,6 +56,9 @@ class UpdateRosterCellRequest extends FormRequest
             if ($locationId && Location::whereKey($locationId)->value('code') === 'EGE' && ! Employee::find($this->input('employee_id'))->can_work_ege) {
                 $validator->errors()->add($code?->location_id ? 'shift_code_id' : 'location_id', __('errors.not_ege_qualified'));
             }
+            if ($locationId && Location::whereKey($locationId)->value('code') === 'SLK' && ! Employee::find($this->input('employee_id'))->canWorkSlk()) {
+                $validator->errors()->add('shift_code_id', __('errors.not_slk_qualified'));
+            }
         }];
     }
 }

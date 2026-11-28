@@ -35,7 +35,7 @@ interface Warning {
     left?: number;
 }
 
-type Cell = { code: string; color: string } | null;
+type Cell = { code: string; color: string; text?: string } | null;
 
 interface StaffRequestRow {
     id: number;
@@ -318,8 +318,8 @@ function Chip({ cell }: { cell: Cell }) {
         );
     return (
         <span
-            className="inline-flex h-5 min-w-8 items-center justify-center rounded px-1 text-[10px] font-semibold text-white"
-            style={{ background: cell.color }}
+            className="inline-flex h-5 min-w-8 items-center justify-center rounded px-1 text-[10px] font-semibold"
+            style={{ background: cell.color, color: cell.text ?? '#FFFFFF' }}
         >
             {cell.code}
         </span>

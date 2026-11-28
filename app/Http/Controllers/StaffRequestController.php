@@ -160,7 +160,9 @@ class StaffRequestController extends Controller
             ->whereBetween('date', [$r->start_date->toDateString(), $end->toDateString()])->get()
             ->keyBy(fn ($e) => $e->employee_id.'|'.$e->date->toDateString());
 
-        $cell = fn (?RosterEntry $e) => $e ? ['code' => $e->shiftCode->code, 'color' => $e->shiftCode->color] : null;
+        $chip = fn (ShiftCode $c, $date) => ['code' => $c->code] + array_combine(['color', 'text'],
+            array_values(\App\Support\ShiftColors::for($c->code, $c->group->value, $c->color, $date->isoWeekday())));
+        $cell = fn (?RosterEntry $e) => $e ? $chip($e->shiftCode, $e->date) : null;
         $code = fn (string $c) => ($sc = ShiftCode::where('code', $c)->first()) ? ['code' => $sc->code, 'color' => $sc->color] : null;
         [$vacation, $off] = [$code('U'), $code('F')];
         $holidays = Holiday::whereBetween('date', [$r->start_date->toDateString(), $end->toDateString()])->get()
@@ -178,7 +180,7 @@ class StaffRequestController extends Controller
                 'after' => match ($r->type) {
                     RequestType::Vacation => $d->isWeekday() && ! isset($holidays[$d->toDateString()]) ? $vacation : $off,
                     RequestType::WishOff => $off,
-                    RequestType::WishWork => $r->shiftCode ? ['code' => $r->shiftCode->code, 'color' => $r->shiftCode->color] : null,
+                    RequestType::WishWork => $r->shiftCode ? $chip($r->shiftCode, $d) : null,
                     RequestType::Swap => $partner,
                 },
             ];

@@ -13,7 +13,7 @@ class AuditLog extends Model
 
     protected $fillable = [
         'user_id', 'employee_id', 'subject_date', 'action', 'auditable_type', 'auditable_id',
-        'old_values', 'new_values', 'description', 'reason', 'reason_params',
+        'old_values', 'new_values', 'description', 'reason', 'reason_params', 'batch', 'undone_at',
     ];
 
     protected function casts(): array
@@ -23,6 +23,7 @@ class AuditLog extends Model
             'new_values' => 'array',
             'subject_date' => DateOnly::class,
             'reason_params' => 'array',
+            'undone_at' => 'datetime',
         ];
     }
 

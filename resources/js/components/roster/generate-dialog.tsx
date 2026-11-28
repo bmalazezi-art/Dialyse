@@ -1,4 +1,3 @@
-import { NativeSelect } from '@/components/form-field';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -8,9 +7,27 @@ import { cn } from '@/lib/utils';
 import { router, usePage } from '@inertiajs/react';
 import { CalendarCheck, CalendarOff, Check, CheckCircle2, ChevronDown, Loader2, Palmtree, Plus, Sparkles, X } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type HourPlan, HourPlansSection, PeoplePicker, type PickerPerson } from './hour-plans';
+import { TextWishes } from './text-wishes';
 
 type Mode = 'replace' | 'fill_empty';
-const RULES = ['fixed', 'coverage', 'ege', 'pd', 'core', 'rest', 'weeks', 'saturdays', 'fair'] as const;
+const RULES = [
+    'fixed',
+    'coverage',
+    'ege',
+    'pd',
+    'core',
+    'lead',
+    'trainees',
+    'free_weekdays',
+    'office_weekdays',
+    'work_with',
+    'slk',
+    'rest',
+    'weeks',
+    'saturdays',
+    'fair',
+] as const;
 
 export interface OpenWish {
     id: number;
@@ -33,6 +50,9 @@ export function GenerateDialog({
     wishes,
     month,
     employees,
+    hourPlans,
+    hourPreselect = [],
+    minRestHours = 0,
 }: {
     rosterId: number;
     open: boolean;
@@ -40,7 +60,12 @@ export function GenerateDialog({
     monthLabel: string;
     wishes: OpenWish[];
     month: string;
-    employees: { id: number; name: string }[];
+    employees: PickerPerson[];
+    hourPlans: HourPlan[];
+    /** people pre-ticked in "Stunden abbauen" (opened from the hours warning) */
+    hourPreselect?: number[];
+    /** 0 = the rest rule is off and not listed */
+    minRestHours?: number;
 }) {
     const { t, locale } = useTranslation();
     const { errors } = usePage().props as { errors: Record<string, string> };
@@ -68,7 +93,9 @@ export function GenerateDialog({
     }, [wishes]);
     const remove = (id: number) => router.delete(route('roster.wishes.destroy', [rosterId, id]), { preserveScroll: true, preserveState: true });
 
-    const allOn = wishes.length > 0 && approve.size === wishes.length;
+    // only count wishes that still exist (a removed wish may still be in the set)
+    const approveCount = wishes.filter((w) => approve.has(w.id)).length;
+    const allOn = wishes.length > 0 && approveCount === wishes.length;
 
     const generate = () =>
         router.post(
@@ -108,6 +135,7 @@ export function GenerateDialog({
                             )}
                         </div>
                         <AddWish rosterId={rosterId} month={month} employees={employees} />
+                        <TextWishes rosterId={rosterId} />
                         {wishes.length === 0 ? (
                             <p className="text-muted-foreground bg-muted/40 rounded-lg border border-dashed p-3 text-sm">
                                 {t('generate.wishes.empty')}
@@ -170,9 +198,18 @@ export function GenerateDialog({
                         )}
                     </section>
 
-                    {/* 2. Mode */}
+                    {/* 2. Reduce hours */}
                     <section className="grid gap-2">
-                        <h3 className="text-sm font-semibold">2. {t('generate.mode_title')}</h3>
+                        <h3 className="text-sm font-semibold">
+                            2. {t('hour_plans.title')} <span className="text-muted-foreground font-normal">({hourPlans.length})</span>
+                        </h3>
+                        <p className="text-muted-foreground text-xs">{t('hour_plans.hint')}</p>
+                        <HourPlansSection rosterId={rosterId} plans={hourPlans} people={employees} preselect={hourPreselect} />
+                    </section>
+
+                    {/* 3. Mode */}
+                    <section className="grid gap-2">
+                        <h3 className="text-sm font-semibold">3. {t('generate.mode_title')}</h3>
                         <div className="grid gap-2 sm:grid-cols-2" role="radiogroup">
                             {(['replace', 'fill_empty'] as const).map((m) => (
                                 <button
@@ -206,10 +243,10 @@ export function GenerateDialog({
                         </button>
                         {rulesOpen && (
                             <ul className="mt-2 grid gap-1.5 text-sm">
-                                {RULES.map((rule) => (
+                                {RULES.filter((rule) => rule !== 'rest' || minRestHours > 0).map((rule) => (
                                     <li key={rule} className="flex gap-2">
                                         <CheckCircle2 className="text-primary mt-0.5 size-4 shrink-0" />
-                                        {t(`generate.rule.${rule}`)}
+                                        {t(`generate.rule.${rule}`, { hours: minRestHours })}
                                     </li>
                                 ))}
                             </ul>
@@ -220,7 +257,7 @@ export function GenerateDialog({
 
                 <footer className="bg-muted/30 flex items-center justify-between gap-3 border-t px-5 py-3 sm:px-6">
                     <span className="text-muted-foreground text-xs">
-                        {approve.size > 0 && t('generate.wishes.will_approve', { count: approve.size })}
+                        {approveCount > 0 && t('generate.wishes.will_approve', { count: approveCount })}
                     </span>
                     <div className="flex shrink-0 gap-2">
                         <Button variant="outline" onClick={onClose} disabled={busy}>
@@ -236,15 +273,20 @@ export function GenerateDialog({
     );
 }
 
-const OPTIONS = ['early', 'late', 'ege_early', 'ege_late', 'off'] as const;
+const OPTIONS = ['early', 'late', 'ege_early', 'ege_late', 'slk', 'off', 'vacation', 'school', 'training', 'office'] as const;
+/** options that cover a date range ("from – until") instead of a single day */
+const RANGE_OPTIONS: readonly string[] = ['off', 'vacation'];
 
-/** Wishes from the paper list at the counter, entered by the admin ("Bajram: early on the 20th"). */
-function AddWish({ rosterId, month, employees }: { rosterId: number; month: string; employees: { id: number; name: string }[] }) {
+/**
+ * Wishes and vacation from the paper list at the counter, entered by the admin
+ * ("Bajram: early on the 20th", "Anna + Lukas: vacation 7–18"). Several people can be ticked at once.
+ */
+function AddWish({ rosterId, month, employees }: { rosterId: number; month: string; employees: PickerPerson[] }) {
     const { t } = useTranslation();
     const { errors } = usePage().props as { errors: Record<string, string> };
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
-    const [employeeId, setEmployeeId] = useState('');
+    const [selected, setSelected] = useState<Set<number>>(new Set());
     const [option, setOption] = useState<(typeof OPTIONS)[number]>('early');
     const [start, setStart] = useState('');
     const [end, setEnd] = useState('');
@@ -253,18 +295,26 @@ function AddWish({ rosterId, month, employees }: { rosterId: number; month: stri
     const first = `${month}-01`;
     const [y, m] = month.split('-').map(Number);
     const last = `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+    const isRange = RANGE_OPTIONS.includes(option);
+    // a range may run into the next month (e.g. vacation 27.12.–07.01.), at most 31 days
+    const rangeMax = (() => {
+        if (!start) return undefined;
+        const d = new Date(`${start}T00:00:00`);
+        d.setDate(d.getDate() + 30);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    })();
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
         router.post(
             route('roster.wishes.store', rosterId),
-            { employee_id: employeeId, option, start_date: start, end_date: option === 'off' ? end || start : null, message },
+            { employee_ids: [...selected], option, start_date: start, end_date: isRange ? end || start : null, message },
             {
                 preserveScroll: true,
                 preserveState: true,
                 onStart: () => setBusy(true),
                 onFinish: () => setBusy(false),
-                // keep the person: often several wishes of the same person follow
+                // keep the people: often several wishes of the same people follow
                 onSuccess: () => {
                     setStart('');
                     setEnd('');
@@ -286,7 +336,7 @@ function AddWish({ rosterId, month, employees }: { rosterId: number; month: stri
         );
     }
 
-    const error = errors.employee_id ?? errors.option ?? errors.start_date ?? errors.end_date;
+    const error = errors.employee_ids ?? errors['employee_ids.0'] ?? errors.option ?? errors.start_date ?? errors.end_date;
 
     return (
         <form onSubmit={submit} className="bg-muted/30 grid gap-3 rounded-lg border p-3">
@@ -294,14 +344,10 @@ function AddWish({ rosterId, month, employees }: { rosterId: number; month: stri
                 <span className="text-sm font-medium">{t('generate.wishes.add')}</span>
                 <span className="text-muted-foreground text-xs">{t('generate.wishes.add_hint')}</span>
             </div>
-            <NativeSelect value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required aria-label={t('generate.wishes.person')}>
-                <option value="">{t('generate.wishes.person')} …</option>
-                {employees.map((e) => (
-                    <option key={e.id} value={e.id}>
-                        {e.name}
-                    </option>
-                ))}
-            </NativeSelect>
+
+            {/* people (several can be ticked) */}
+            <PeoplePicker people={employees} selected={selected} onChange={setSelected} />
+
             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('generate.wishes.what')}>
                 {OPTIONS.map((o) => (
                     <button
@@ -311,10 +357,11 @@ function AddWish({ rosterId, month, employees }: { rosterId: number; month: stri
                         aria-checked={option === o}
                         onClick={() => setOption(o)}
                         className={cn(
-                            'rounded-md border px-2.5 py-1 text-xs font-medium',
+                            'flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium',
                             option === o ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted',
                         )}
                     >
+                        {o === 'vacation' && <Palmtree className="size-3.5" />}
                         {t(`generate.wishes.option.${o}`)}
                     </button>
                 ))}
@@ -329,12 +376,12 @@ function AddWish({ rosterId, month, employees }: { rosterId: number; month: stri
                     required
                     aria-label={t('generate.wishes.from')}
                 />
-                {option === 'off' ? (
+                {isRange ? (
                     <Input
                         type="date"
                         value={end}
                         min={start || first}
-                        max={last}
+                        max={rangeMax}
                         onChange={(e) => setEnd(e.target.value)}
                         aria-label={t('generate.wishes.to')}
                         placeholder={t('generate.wishes.to')}
@@ -343,13 +390,15 @@ function AddWish({ rosterId, month, employees }: { rosterId: number; month: stri
                     <Input value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('generate.wishes.note')} maxLength={200} />
                 )}
             </div>
+            {option === 'vacation' && <p className="text-muted-foreground text-xs">{t('generate.wishes.vacation_hint')}</p>}
             {error && <p className="text-sm text-red-600">{error}</p>}
             <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
                     {t('common.cancel')}
                 </Button>
-                <Button type="submit" size="sm" disabled={busy || !employeeId || !start}>
-                    {busy ? <Loader2 className="animate-spin" /> : <Plus />} {t('generate.wishes.save')}
+                <Button type="submit" size="sm" disabled={busy || selected.size === 0 || !start}>
+                    {busy ? <Loader2 className="animate-spin" /> : <Plus />}{' '}
+                    {selected.size > 1 ? t('generate.wishes.save_many', { count: selected.size }) : t('generate.wishes.save')}
                 </Button>
             </div>
         </form>

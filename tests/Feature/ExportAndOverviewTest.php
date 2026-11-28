@@ -62,7 +62,9 @@ class ExportAndOverviewTest extends TestCase
         $this->assertSame('Anna Keller', $sheet->getCell('A5')->getValue());
         // day 12 → column D + 11 = O
         $this->assertSame('V1', $sheet->getCell('O5')->getValue());
-        $this->assertSame('4D8FD5', $sheet->getStyle('O5')->getFill()->getStartColor()->getRGB());
+        // weekday colours: Thu 12 Nov → early green; Fri 13 Nov → late red
+        $this->assertSame('16A34A', $sheet->getStyle('O5')->getFill()->getStartColor()->getRGB());
+        $this->assertSame('DC2626', $sheet->getStyle('P5')->getFill()->getStartColor()->getRGB());
         $this->assertStringContainsString('Training', $sheet->getComment('O5')->getText()->getPlainText());
         $this->assertSame('S2', $sheet->getCell('P5')->getValue());
         $this->assertSame('Sophie Wagner', $sheet->getCell('A13')->getValue()); // core first, then by %

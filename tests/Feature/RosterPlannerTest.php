@@ -95,24 +95,31 @@ class RosterPlannerTest extends TestCase
         $this->assertContains('ege_only', array_column(app(RosterChecker::class)->check($this->roster), 'type'));
     }
 
-    public function test_peritoneal_dialysis_days_only_get_pd_staff(): void
+    public function test_peritoneal_dialysis_days_get_one_pd_nurse_per_ege_shift(): void
     {
         $ege = Location::where('code', 'EGE')->value('id');
-        // only two people keep the PD qualification
+        // only three people keep the PD qualification
         $pd = Employee::where('can_work_ege', true)->where('role', 'nurse')->orderBy('sort')->take(3)->pluck('id');
         Employee::whereNotIn('id', $pd)->update(['can_do_pd' => false]);
 
         app(RosterPlanner::class)->generate($this->roster);
 
-        $pdShifts = $this->shifts()->filter(fn ($e) => $e->location_id === $ege && in_array($e->date->isoWeekday(), [2, 4, 6], true));
-        $this->assertNotEmpty($pdShifts);
-        $this->assertTrue($pdShifts->every(fn ($e) => $e->employee->can_do_pd));
+        $teams = $this->shifts()->filter(fn ($e) => $e->location_id === $ege && in_array($e->date->isoWeekday(), [2, 4, 6], true))
+            ->groupBy(fn ($e) => $e->date->toDateString().'|'.$e->shiftCode->group->value);
+        $this->assertNotEmpty($teams);
+        foreach ($teams as $key => $team) {
+            // at least one PD nurse – one is enough, so non-PD EGE nurses work there too
+            $this->assertTrue($team->contains(fn ($e) => $e->employee->can_do_pd), "PD nurse in $key");
+        }
+        $this->assertTrue($teams->flatten()->contains(fn ($e) => ! $e->employee->can_do_pd), 'non-PD EGE nurses also work on PD days');
+        $this->assertNotContains('no_pd', array_column(app(RosterChecker::class)->check($this->roster), 'type'));
 
-        // a manual EGE shift on Tuesday by someone without PD is reported
-        $other = Employee::where('can_work_ege', true)->whereNotIn('id', $pd)->first();
-        RosterEntry::where(['roster_id' => $this->roster->id, 'employee_id' => $other->id, 'date' => '2026-12-08'])
-            ->update(['shift_code_id' => $this->code('VEG'), 'location_id' => $ege]);
-        $this->assertContains('not_pd', array_column(app(RosterChecker::class)->check($this->roster), 'type'));
+        // taking the PD nurse out of a PD shift is reported
+        $team = $teams->first();
+        foreach ($team->filter(fn ($e) => $e->employee->can_do_pd) as $e) {
+            RosterEntry::whereKey($e->id)->update(['shift_code_id' => $this->code('F'), 'location_id' => null]);
+        }
+        $this->assertContains('no_pd', array_column(app(RosterChecker::class)->check($this->roster), 'type'));
     }
 
     public function test_balance_explains_target_as_working_days_times_daily_hours(): void
@@ -120,10 +127,10 @@ class RosterPlannerTest extends TestCase
         $employee = Employee::where('employment_pct', 100)->first();
         $balance = (new BalanceCalculator)->forMonth(2026, 12, collect([$employee]))[$employee->id];
 
-        // December 2026: 23 weekdays minus Christmas Day (Fri) = 22 days × 8 h
+        // December 2026: 23 weekdays minus Christmas Day (Fri) = 22 working days; SOLL is the fixed 168 h
         $this->assertSame(22, $balance['target_days']);
         $this->assertEquals(8.0, $balance['daily_hours']);
-        $this->assertEquals(176.0, $balance['target']);
+        $this->assertEquals(168.0, $balance['target']);
     }
 
     public function test_everyone_keeps_two_saturdays_free(): void
@@ -161,6 +168,7 @@ class RosterPlannerTest extends TestCase
 
     public function test_core_staff_in_every_shift_and_rest_rule(): void
     {
+        config(['dialyse.min_rest_hours' => 11]); // rest rule on (off by default)
         app(RosterPlanner::class)->generate($this->roster);
 
         foreach ($this->shifts()->groupBy(fn ($e) => $e->date->toDateString().'|'.$e->shiftCode->group->value) as $key => $group) {
@@ -253,6 +261,7 @@ class RosterPlannerTest extends TestCase
 
     public function test_checker_reports_manual_rule_breaks(): void
     {
+        config(['dialyse.min_rest_hours' => 11]); // rest rule on (off by default)
         $roster = Roster::create(['year' => 2027, 'month' => 2]);
         $lukas = Employee::where('last_name', 'Hartmann')->first(); // trainee, not core, no EGE
         $ege = Location::where('code', 'EGE')->value('id');

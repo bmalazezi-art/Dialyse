@@ -9,7 +9,8 @@ class LocationSeeder extends Seeder
 {
     public function run(): void
     {
-        Location::updateOrCreate(['code' => 'MAIN'], ['name' => 'Station']);
-        Location::updateOrCreate(['code' => 'EGE'], ['name' => 'EGE (Erdgeschoss)']);
+        Location::updateOrCreate(['code' => 'MAIN'], ['name' => 'Station (OG)']);
+        Location::updateOrCreate(['code' => 'EGE'], ['name' => 'EG (Erdgeschoss)']);
+        Location::updateOrCreate(['code' => 'SLK'], ['name' => 'SLK']);
     }
 }
